@@ -33,3 +33,14 @@ type Stat struct {
 	StatKind  string
 	StatCount int64
 }
+
+type IconLibrary struct {
+	LibraryID            int64
+	LibraryDiscordUserID string
+	LibraryName          string
+	LibraryIsDefault     bool
+	LibraryPublishedAt   pgtype.Timestamp
+	LibraryCreatedAt     pgtype.Timestamp
+	LibraryUpdatedAt     pgtype.Timestamp
+	LibraryDescription   string
+}

@@ -247,7 +247,7 @@ export function formatTimeOfDay(t: TimeOfDay): string {
 /** Read YYYY-MM-DD from the start of a string without timezone conversion. */
 export function parseCalendarDate(value: string | undefined | null): CalendarDate | null {
   if (!value?.trim()) return null;
-  const m = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const m = value.trim().match(/^(\d{4})[-/](\d{2})[-/](\d{2})/);
   if (!m) return null;
   const year = Number(m[1]);
   const month = Number(m[2]);

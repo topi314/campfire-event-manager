@@ -150,7 +150,7 @@ func ParseWallClock(raw string) (Clock, bool) {
 
 // ParseDay reads YYYY-MM-DD from the start of a string.
 func ParseDay(raw string) (Day, bool) {
-	raw = strings.TrimSpace(raw)
+	raw = normalizeDateSeparators(raw)
 	if raw == "" {
 		return Day{}, false
 	}
@@ -285,7 +285,19 @@ func FormatRFC3339(t time.Time) string {
 }
 
 // LiveEventWindow is the live-event interval as wall clocks in zone.
+// Campfire's localStartTime/localEndTime are the event's play hours as wall
+// clocks (events run in each player's local time), so they are used as-is.
+// start/endTimestamp usually just span the Pacific calendar day, so they are
+// only a fallback, converted into zone.
 func LiveEventWindow(ev LiveEventFields, zone string) (string, string, bool) {
+	if start, okStart := parseCampfireLocal(ev.LocalStartTime); okStart {
+		if end, okEnd := parseCampfireLocal(ev.LocalEndTime); okEnd {
+			if !end.After(start) {
+				end = end.Add(24 * time.Hour)
+			}
+			return FormatWall(start), FormatWall(end), true
+		}
+	}
 	loc, err := LoadLocation(zone)
 	if err != nil {
 		return "", "", false
@@ -296,4 +308,35 @@ func LiveEventWindow(ev LiveEventFields, zone string) (string, string, bool) {
 		return "", "", false
 	}
 	return startAt.In(loc).Format("2006-01-02T15:04"), endAt.In(loc).Format("2006-01-02T15:04"), true
+}
+
+// parseCampfireLocal parses a Campfire local wall time such as
+// "2026/12/05 18:00:00" or "2026-12-05T18:00:00.000" (no zone).
+func parseCampfireLocal(raw string) (time.Time, bool) {
+	raw = normalizeDateSeparators(raw)
+	if raw == "" || hasOffsetRE.MatchString(raw) {
+		return time.Time{}, false
+	}
+	for _, layout := range []string{
+		"2006-01-02T15:04:05.999999999",
+		"2006-01-02T15:04:05",
+		"2006-01-02 15:04:05.999999999",
+		"2006-01-02 15:04:05",
+		"2006-01-02T15:04",
+		"2006-01-02 15:04",
+	} {
+		if t, err := time.Parse(layout, raw); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
+
+// normalizeDateSeparators turns a leading YYYY/MM/DD into YYYY-MM-DD.
+func normalizeDateSeparators(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if len(raw) >= 10 && raw[4] == '/' && raw[7] == '/' {
+		raw = raw[:4] + "-" + raw[5:7] + "-" + raw[8:]
+	}
+	return raw
 }

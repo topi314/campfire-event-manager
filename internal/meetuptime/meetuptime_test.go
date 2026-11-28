@@ -151,12 +151,49 @@ func TestParseCampfireInstantTreatsNaiveAsUTC(t *testing.T) {
 	}
 }
 
-func TestLiveEventWindowInZone(t *testing.T) {
+func TestLiveEventWindowUsesLocalTimes(t *testing.T) {
+	// Raid Hour as Campfire returns it: timestamps span the Pacific day,
+	// local times carry the real play hours.
+	ev := LiveEventFields{
+		StartTimestamp: "2026-12-02T08:00:00Z",
+		EndTimestamp:   "2026-12-03T07:59:00Z",
+		LocalStartTime: "2026/12/02 18:00:00",
+		LocalEndTime:   "2026/12/02 20:00:00",
+	}
+	for _, zone := range []string{"Europe/Berlin", "Asia/Baku", "America/Los_Angeles"} {
+		start, end, ok := LiveEventWindow(ev, zone)
+		if !ok || start != "2026-12-02T18:00" || end != "2026-12-02T20:00" {
+			t.Fatalf("%s: %s–%s ok=%v", zone, start, end, ok)
+		}
+	}
+}
+
+func TestLiveEventWindowLocalTimesWithDashes(t *testing.T) {
+	ev := LiveEventFields{
+		LocalStartTime: "2026-11-21T09:00:00.000",
+		LocalEndTime:   "2026-11-21T20:59:00.000",
+	}
+	start, end, ok := LiveEventWindow(ev, "Europe/Berlin")
+	if !ok || start != "2026-11-21T09:00" || end != "2026-11-21T20:59" {
+		t.Fatalf("%s–%s ok=%v", start, end, ok)
+	}
+}
+
+func TestLiveEventWindowLocalTimesCrossMidnight(t *testing.T) {
+	ev := LiveEventFields{
+		LocalStartTime: "2026/12/05 22:00:00",
+		LocalEndTime:   "2026/12/05 01:00:00",
+	}
+	start, end, ok := LiveEventWindow(ev, "Europe/Berlin")
+	if !ok || start != "2026-12-05T22:00" || end != "2026-12-06T01:00" {
+		t.Fatalf("%s–%s ok=%v", start, end, ok)
+	}
+}
+
+func TestLiveEventWindowFallsBackToTimestamps(t *testing.T) {
 	ev := LiveEventFields{
 		StartTimestamp: "2026-11-21T08:00:00.000Z",
 		EndTimestamp:   "2026-11-21T19:59:00.000Z",
-		LocalStartTime: "2026-11-21T09:00:00.000",
-		LocalEndTime:   "2026-11-21T20:59:00.000",
 	}
 	berlinStart, berlinEnd, ok := LiveEventWindow(ev, "Europe/Berlin")
 	if !ok || berlinStart != "2026-11-21T09:00" || berlinEnd != "2026-11-21T20:59" {
@@ -165,6 +202,13 @@ func TestLiveEventWindowInZone(t *testing.T) {
 	bakuStart, bakuEnd, ok := LiveEventWindow(ev, "Asia/Baku")
 	if !ok || bakuStart != "2026-11-21T12:00" || bakuEnd != "2026-11-21T23:59" {
 		t.Fatalf("baku %s–%s ok=%v", bakuStart, bakuEnd, ok)
+	}
+}
+
+func TestParseDayAcceptsSlashes(t *testing.T) {
+	d, ok := ParseDay("2026/12/05 07:00:00")
+	if !ok || d != (Day{Year: 2026, Month: time.December, Day: 5}) {
+		t.Fatalf("got %+v ok=%v", d, ok)
 	}
 }
 

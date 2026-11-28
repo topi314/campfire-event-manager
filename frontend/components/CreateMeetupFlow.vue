@@ -1951,10 +1951,11 @@ function templateOptionLabel(t: MeetupTemplate) {
                 {{ humanizePlaceholderKey(key) }}
                 <span class="req">*</span>
               </label>
-              <input
+              <PokemonNameInput
                 :id="`ph-${key}`"
                 v-model="placeholderValues[key]"
-                type="text"
+                :language="meetupLanguage"
+                :multiple="!key.includes('[')"
                 required
                 @input="onEventPokemonInput(key)"
               />

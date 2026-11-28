@@ -89,6 +89,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("PUT /api/me/campfire-token", s.requireAuth(s.apiPutCampfireToken))
 
 	mux.HandleFunc("POST /api/placeholders/resolve", s.requireAuth(s.resolvePlaceholders))
+	mux.HandleFunc("GET /api/pokemon", s.requireAuth(s.listPokemon))
 
 	mux.HandleFunc("GET /api/templates", s.requireAuth(s.listTemplates))
 	mux.HandleFunc("POST /api/templates", s.requireAuth(s.createTemplate))

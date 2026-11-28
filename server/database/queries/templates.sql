@@ -10,6 +10,7 @@ SELECT
     t.template_origin_id,
     t.template_synced,
     t.template_overrides,
+    t.template_hidden,
     t.template_created_at,
     t.template_updated_at,
     o.template_id AS origin_id,
@@ -38,6 +39,7 @@ SELECT
     t.template_origin_id,
     t.template_synced,
     t.template_overrides,
+    t.template_hidden,
     t.template_created_at,
     t.template_updated_at,
     o.template_id AS origin_id,
@@ -183,6 +185,17 @@ RETURNING
     template_overrides,
     template_created_at,
     template_updated_at;
+
+-- name: SetTemplateHidden :execrows
+UPDATE meetup_templates
+SET template_hidden = $1
+WHERE template_id = $2 AND template_discord_user_id = $3;
+
+-- name: SetTemplatesHidden :execrows
+UPDATE meetup_templates
+SET template_hidden = sqlc.arg('hidden')
+WHERE template_id = ANY(sqlc.arg('ids')::bigint[])
+  AND template_discord_user_id = sqlc.arg('user_id');
 
 -- name: DeleteTemplate :execrows
 DELETE FROM meetup_templates

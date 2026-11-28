@@ -192,6 +192,7 @@ SELECT
     t.template_origin_id,
     t.template_synced,
     t.template_overrides,
+    t.template_hidden,
     t.template_created_at,
     t.template_updated_at,
     o.template_id AS origin_id,
@@ -224,6 +225,7 @@ type GetTemplateForUserRow struct {
 	TemplateOriginID           pgtype.Int8
 	TemplateSynced             bool
 	TemplateOverrides          json.RawMessage
+	TemplateHidden             bool
 	TemplateCreatedAt          pgtype.Timestamp
 	TemplateUpdatedAt          pgtype.Timestamp
 	OriginID                   pgtype.Int8
@@ -250,6 +252,7 @@ func (q *Queries) GetTemplateForUser(ctx context.Context, arg GetTemplateForUser
 		&i.TemplateOriginID,
 		&i.TemplateSynced,
 		&i.TemplateOverrides,
+		&i.TemplateHidden,
 		&i.TemplateCreatedAt,
 		&i.TemplateUpdatedAt,
 		&i.OriginID,
@@ -597,6 +600,7 @@ SELECT
     t.template_origin_id,
     t.template_synced,
     t.template_overrides,
+    t.template_hidden,
     t.template_created_at,
     t.template_updated_at,
     o.template_id AS origin_id,
@@ -625,6 +629,7 @@ type ListTemplatesByUserRow struct {
 	TemplateOriginID           pgtype.Int8
 	TemplateSynced             bool
 	TemplateOverrides          json.RawMessage
+	TemplateHidden             bool
 	TemplateCreatedAt          pgtype.Timestamp
 	TemplateUpdatedAt          pgtype.Timestamp
 	OriginID                   pgtype.Int8
@@ -657,6 +662,7 @@ func (q *Queries) ListTemplatesByUser(ctx context.Context, templateDiscordUserID
 			&i.TemplateOriginID,
 			&i.TemplateSynced,
 			&i.TemplateOverrides,
+			&i.TemplateHidden,
 			&i.TemplateCreatedAt,
 			&i.TemplateUpdatedAt,
 			&i.OriginID,
@@ -747,6 +753,47 @@ func (q *Queries) PublishTemplate(ctx context.Context, arg PublishTemplateParams
 		&i.TemplateUpdatedAt,
 	)
 	return i, err
+}
+
+const setTemplateHidden = `-- name: SetTemplateHidden :execrows
+UPDATE meetup_templates
+SET template_hidden = $1
+WHERE template_id = $2 AND template_discord_user_id = $3
+`
+
+type SetTemplateHiddenParams struct {
+	TemplateHidden        bool
+	TemplateID            int64
+	TemplateDiscordUserID string
+}
+
+func (q *Queries) SetTemplateHidden(ctx context.Context, arg SetTemplateHiddenParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setTemplateHidden, arg.TemplateHidden, arg.TemplateID, arg.TemplateDiscordUserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setTemplatesHidden = `-- name: SetTemplatesHidden :execrows
+UPDATE meetup_templates
+SET template_hidden = $1
+WHERE template_id = ANY($2::bigint[])
+  AND template_discord_user_id = $3
+`
+
+type SetTemplatesHiddenParams struct {
+	Hidden bool
+	Ids    []int64
+	UserID string
+}
+
+func (q *Queries) SetTemplatesHidden(ctx context.Context, arg SetTemplatesHiddenParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setTemplatesHidden, arg.Hidden, arg.Ids, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const templateLikedByUser = `-- name: TemplateLikedByUser :one

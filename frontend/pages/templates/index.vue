@@ -31,6 +31,9 @@ const importing = ref(false);
 const publishingId = ref<number | null>(null);
 const unlinkingId = ref<number | null>(null);
 const shareBusyId = ref<number | null>(null);
+const hiddenBusyId = ref<number | null>(null);
+const selectedIds = ref<Set<number>>(new Set());
+const bulkBusy = ref(false);
 const publishTarget = ref<MeetupTemplate | null>(null);
 const publishDescription = ref("");
 const preview = ref<MeetupTemplate | null>(null);
@@ -39,7 +42,7 @@ const filterQ = ref("");
 const filterCategory = ref("");
 const filterLanguage = ref("");
 const filterCreator = ref("");
-const filterStatus = ref<"all" | "published" | "private">("all");
+const filterStatus = ref<"all" | "published" | "private" | "shown" | "hidden">("all");
 const sort = ref<"updated_desc" | "created_desc" | "name_asc" | "published_desc">(
   "updated_desc",
 );
@@ -52,6 +55,8 @@ onMounted(async () => {
 async function load() {
   try {
     templates.value = await api<MeetupTemplate[]>("/api/templates");
+    const ids = new Set(templates.value.map((t) => t.id));
+    selectedIds.value = new Set([...selectedIds.value].filter((id) => ids.has(id)));
   } catch (e: any) {
     error.value = e.message || "Failed to load templates";
   }
@@ -106,6 +111,8 @@ const filteredTemplates = computed(() => {
   const list = templates.value.filter((t) => {
     if (filterStatus.value === "published" && !t.publishedAt) return false;
     if (filterStatus.value === "private" && t.publishedAt) return false;
+    if (filterStatus.value === "shown" && t.hidden) return false;
+    if (filterStatus.value === "hidden" && !t.hidden) return false;
     if (filterCategory.value && categoryLabel(t) !== filterCategory.value) return false;
     if (
       filterLanguage.value &&
@@ -171,6 +178,26 @@ async function copyShareLink(t: MeetupTemplate) {
     error.value = e.message || "Could not copy link";
   } finally {
     shareBusyId.value = null;
+  }
+}
+
+async function toggleHidden(t: MeetupTemplate) {
+  if (hiddenBusyId.value != null) return;
+  const hidden = !t.hidden;
+  hiddenBusyId.value = t.id;
+  error.value = "";
+  try {
+    await api(`/api/templates/${t.id}/hidden`, {
+      method: "PUT",
+      body: JSON.stringify({ hidden }),
+    });
+    templates.value = templates.value.map((x) => (x.id === t.id ? { ...x, hidden } : x));
+    if (preview.value?.id === t.id) preview.value = { ...preview.value, hidden };
+    toast.success(hidden ? "Template hidden" : "Template unhidden", t.name || undefined);
+  } catch (e: any) {
+    error.value = e.message || "Failed to update template";
+  } finally {
+    hiddenBusyId.value = null;
   }
 }
 
@@ -376,6 +403,103 @@ function downloadMany() {
   });
   toast.success(`Exported ${list.length} templates`);
 }
+
+function plural(n: number) {
+  return `${n} ${n === 1 ? "template" : "templates"}`;
+}
+
+/** Selected templates that are still in the current filtered view. */
+const selectedTemplates = computed(() =>
+  filteredTemplates.value.filter((t) => selectedIds.value.has(t.id)),
+);
+
+const allFilteredSelected = computed(
+  () =>
+    filteredTemplates.value.length > 0 &&
+    filteredTemplates.value.every((t) => selectedIds.value.has(t.id)),
+);
+
+const someFilteredSelected = computed(
+  () => selectedTemplates.value.length > 0 && !allFilteredSelected.value,
+);
+
+function isSelected(t: MeetupTemplate) {
+  return selectedIds.value.has(t.id);
+}
+
+function toggleSelected(t: MeetupTemplate) {
+  const next = new Set(selectedIds.value);
+  if (next.has(t.id)) next.delete(t.id);
+  else next.add(t.id);
+  selectedIds.value = next;
+}
+
+function toggleSelectAll() {
+  const next = new Set(selectedIds.value);
+  if (allFilteredSelected.value) {
+    for (const t of filteredTemplates.value) next.delete(t.id);
+  } else {
+    for (const t of filteredTemplates.value) next.add(t.id);
+  }
+  selectedIds.value = next;
+}
+
+function clearSelection() {
+  selectedIds.value = new Set();
+}
+
+async function bulkSetHidden(hidden: boolean) {
+  const list = selectedTemplates.value.filter((t) => !!t.hidden !== hidden);
+  if (!list.length || bulkBusy.value) return;
+  bulkBusy.value = true;
+  error.value = "";
+  try {
+    const ids = list.map((t) => t.id);
+    await api("/api/templates/hidden", {
+      method: "PUT",
+      body: JSON.stringify({ ids, hidden }),
+    });
+    const changed = new Set(ids);
+    templates.value = templates.value.map((t) => (changed.has(t.id) ? { ...t, hidden } : t));
+    toast.success(`${plural(ids.length)} ${hidden ? "hidden" : "unhidden"}`);
+  } catch (e: any) {
+    error.value = e.message || "Failed to update templates";
+  } finally {
+    bulkBusy.value = false;
+  }
+}
+
+function bulkExport() {
+  const list = selectedTemplates.value;
+  if (!list.length) return;
+  if (list.length === 1) {
+    download(list[0]);
+    return;
+  }
+  triggerDownload("campfire-templates.json", { templates: list.map(exportRecord) });
+  toast.success(`Exported ${plural(list.length)}`);
+}
+
+async function bulkDelete() {
+  const list = selectedTemplates.value;
+  if (!list.length || bulkBusy.value) return;
+  if (!confirm(`Delete ${plural(list.length)}? This cannot be undone.`)) return;
+  bulkBusy.value = true;
+  error.value = "";
+  try {
+    const results = await Promise.allSettled(
+      list.map((t) => api(`/api/templates/${t.id}`, { method: "DELETE" })),
+    );
+    const failed = results.filter((r) => r.status === "rejected").length;
+    if (preview.value && list.some((t) => t.id === preview.value?.id)) closePreview();
+    await load();
+    const deleted = list.length - failed;
+    if (deleted) toast.success(`${plural(deleted)} deleted`);
+    if (failed) error.value = `Failed to delete ${plural(failed)}`;
+  } finally {
+    bulkBusy.value = false;
+  }
+}
 </script>
 
 
@@ -395,6 +519,7 @@ function downloadMany() {
               <NuxtLink to="/create/drafts">Drafts</NuxtLink>,
               or publish to
               <NuxtLink to="/templates/browse">Browse templates</NuxtLink>.
+              Hide the ones you rarely use to keep them out of the Create template list.
             </p>
           </div>
           <div class="page-actions">
@@ -475,6 +600,8 @@ function downloadMany() {
               <option value="all">All</option>
               <option value="published">Published</option>
               <option value="private">Private</option>
+              <option value="shown">Visible</option>
+              <option value="hidden">Hidden</option>
             </select>
           </div>
           <div class="field" style="margin-bottom: 0">
@@ -488,15 +615,68 @@ function downloadMany() {
           </div>
         </div>
 
+        <div v-if="filteredTemplates.length" class="bulk-bar">
+          <label class="bulk-select-all">
+            <input
+              type="checkbox"
+              :checked="allFilteredSelected"
+              :indeterminate="someFilteredSelected"
+              @change="toggleSelectAll"
+            />
+            <span v-if="selectedTemplates.length">{{ selectedTemplates.length }} selected</span>
+            <span v-else class="muted">Select all</span>
+          </label>
+          <div v-if="selectedTemplates.length" class="bulk-actions">
+            <button
+              type="button"
+              class="btn"
+              :disabled="bulkBusy || !selectedTemplates.some((t) => !t.hidden)"
+              @click="bulkSetHidden(true)"
+            >
+              <Icon name="hide" />
+              Hide
+            </button>
+            <button
+              type="button"
+              class="btn"
+              :disabled="bulkBusy || !selectedTemplates.some((t) => t.hidden)"
+              @click="bulkSetHidden(false)"
+            >
+              <Icon name="unhide" />
+              Unhide
+            </button>
+            <button type="button" class="btn" :disabled="bulkBusy" @click="bulkExport">
+              <Icon name="export" />
+              Export
+            </button>
+            <button type="button" class="btn bulk-danger" :disabled="bulkBusy" @click="bulkDelete">
+              <Icon name="trash" />
+              Delete
+            </button>
+            <button type="button" class="btn" :disabled="bulkBusy" @click="clearSelection">
+              Clear
+            </button>
+          </div>
+        </div>
+
         <ul v-if="filteredTemplates.length" class="mine-list">
           <li
             v-for="t in filteredTemplates"
             :key="t.id"
+            :class="{ 'is-hidden': t.hidden, 'is-selected': isSelected(t) }"
             role="button"
             tabindex="0"
             @click="openPreview(t)"
             @keydown.enter.prevent="openPreview(t)"
           >
+            <label class="mine-check" @click.stop @keydown.enter.stop>
+              <input
+                type="checkbox"
+                :checked="isSelected(t)"
+                :aria-label="`Select ${t.name}`"
+                @change="toggleSelected(t)"
+              />
+            </label>
             <div class="mine-cover" aria-hidden="true">
               <img v-if="coverOf(t)" :src="coverOf(t)" alt="" />
               <span v-else class="cover-fallback">{{ (t.name || "?").slice(0, 1).toUpperCase() }}</span>
@@ -506,6 +686,7 @@ function downloadMany() {
                 <strong class="mine-name">{{ t.name }}</strong>
                 <span v-if="t.publishedAt" class="badge">Published</span>
                 <span v-if="t.origin && t.synced" class="badge synced">Synced</span>
+                <span v-if="t.hidden" class="cat-badge" title="Not listed in the Create template dropdown">Hidden</span>
                 <span v-if="categoryLabel(t)" class="cat-badge">{{ categoryLabel(t) }}</span>
                 <span v-if="t.language" class="cat-badge">{{ templateLanguageLabel(t.language) }}</span>
               </div>
@@ -597,6 +778,17 @@ function downloadMany() {
                 @click="copyShareLink(t)"
               >
                 <Icon name="share" />
+              </button>
+              <button
+                type="button"
+                class="icon-btn"
+                :title="t.hidden ? 'Unhide' : 'Hide'"
+                :aria-label="t.hidden ? 'Unhide' : 'Hide'"
+                :aria-pressed="!!t.hidden"
+                :disabled="hiddenBusyId === t.id"
+                @click="toggleHidden(t)"
+              >
+                <Icon :name="t.hidden ? 'unhide' : 'hide'" />
               </button>
               <button
                 type="button"
@@ -729,7 +921,7 @@ function downloadMany() {
 }
 .mine-list li {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto auto 1fr auto;
   gap: 0.85rem;
   align-items: center;
   padding: 0.85rem 1rem;
@@ -742,6 +934,54 @@ function downloadMany() {
 .mine-list li:hover {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
   background: color-mix(in srgb, var(--bg-input) 80%, var(--bg-elevated));
+}
+.mine-list li.is-selected {
+  border-color: var(--accent);
+}
+.mine-check {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0.35rem;
+  cursor: pointer;
+}
+.mine-check input {
+  margin: 0;
+}
+.bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin: 0 0 0.65rem;
+  padding: 0 1rem 0 1.35rem;
+  min-height: 2.4rem;
+}
+.bulk-select-all {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+  cursor: pointer;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+.bulk-select-all input {
+  margin: 0;
+}
+.bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.bulk-danger:hover:not(:disabled) {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.mine-list li.is-hidden .mine-cover,
+.mine-list li.is-hidden .mine-body {
+  opacity: 0.6;
 }
 .mine-cover {
   width: 56px;
@@ -842,10 +1082,13 @@ function downloadMany() {
 }
 @media (max-width: 560px) {
   .mine-list li {
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto auto 1fr;
     grid-template-areas:
-      "cover body"
-      "actions actions";
+      "check cover body"
+      "actions actions actions";
+  }
+  .mine-check {
+    grid-area: check;
   }
   .mine-cover {
     grid-area: cover;

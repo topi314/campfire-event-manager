@@ -15,7 +15,7 @@ import (
 )
 
 func templateWithOrigin(row dbsqlc.ListTemplatesByUserRow) MeetupTemplate {
-	return applyOriginMergeWithOverrides(
+	t := applyOriginMergeWithOverrides(
 		templateFrom(
 			row.TemplateID, row.TemplateDiscordUserID, row.TemplateName, row.TemplatePayload,
 			row.TemplatePublishedAt, row.TemplatePublishDescription, row.TemplateLanguage,
@@ -25,10 +25,12 @@ func templateWithOrigin(row dbsqlc.ListTemplatesByUserRow) MeetupTemplate {
 		row.OriginID, row.OriginName, row.OriginPayload, row.OriginLanguage,
 		row.OriginPublisherID, row.OriginPublisherUsername, row.OriginPublisherDisplayName, row.OriginPublisherAvatarUrl,
 	)
+	t.Hidden = row.TemplateHidden
+	return t
 }
 
 func templateWithOriginGet(row dbsqlc.GetTemplateForUserRow) MeetupTemplate {
-	return applyOriginMergeWithOverrides(
+	t := applyOriginMergeWithOverrides(
 		templateFrom(
 			row.TemplateID, row.TemplateDiscordUserID, row.TemplateName, row.TemplatePayload,
 			row.TemplatePublishedAt, row.TemplatePublishDescription, row.TemplateLanguage,
@@ -38,6 +40,8 @@ func templateWithOriginGet(row dbsqlc.GetTemplateForUserRow) MeetupTemplate {
 		row.OriginID, row.OriginName, row.OriginPayload, row.OriginLanguage,
 		row.OriginPublisherID, row.OriginPublisherUsername, row.OriginPublisherDisplayName, row.OriginPublisherAvatarUrl,
 	)
+	t.Hidden = row.TemplateHidden
+	return t
 }
 
 func templateFromCreate(row dbsqlc.CreateTemplateRow) MeetupTemplate {

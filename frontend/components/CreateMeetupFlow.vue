@@ -366,25 +366,34 @@ const liveEventCategory = computed(
   () => selectedLiveEvent.value?.category?.trim() || "",
 );
 
-/** Templates: prefer category match when a live event is selected; always list all. */
+/** Templates the user has not hidden, plus the current selection so a draft/edit still shows it. */
+const visibleTemplates = computed(() => {
+  const selectedId = Number(selectedTemplateId.value);
+  return templates.value.filter((t) => !t.hidden || t.id === selectedId);
+});
+
+const hiddenTemplateCount = computed(() => templates.value.filter((t) => t.hidden).length);
+
+/** Templates: prefer category match when a live event is selected; always list all visible. */
 const filteredTemplates = computed(() => {
-  if (!selectedLiveEvent.value) return templates.value;
+  const list = visibleTemplates.value;
+  if (!selectedLiveEvent.value) return list;
   const cat = liveEventCategory.value;
   const order = categoryMatchOrder(cat);
-  const hasExact = templates.value.some((t) => {
+  const hasExact = list.some((t) => {
     const tc = templateCategory(t);
     return !!tc && tc === cat;
   });
   const preferred = new Set(
     hasExact ? [cat] : order,
   );
-  const matching = templates.value.filter((t) => {
+  const matching = list.filter((t) => {
     const tc = templateCategory(t);
     return !tc || preferred.has(tc);
   });
   // Keep full list selectable; matching first for convenience.
   const matchIds = new Set(matching.map((t) => t.id));
-  const rest = templates.value.filter((t) => !matchIds.has(t.id));
+  const rest = list.filter((t) => !matchIds.has(t.id));
   return [...matching, ...rest];
 });
 
@@ -897,7 +906,7 @@ function autoSelectTemplate(force = false) {
   let next: number | "" = "";
   if (cat) {
     for (const want of categoryMatchOrder(cat)) {
-      const hit = templates.value.find((t) => templateCategory(t) === want);
+      const hit = templates.value.find((t) => !t.hidden && templateCategory(t) === want);
       if (hit) {
         next = hit.id;
         break;
@@ -1889,7 +1898,17 @@ function templateOptionLabel(t: MeetupTemplate) {
         </div>
 
         <div class="field setup-template">
-          <label for="tpl">Template</label>
+          <div class="tpl-label-row">
+            <label for="tpl">Template</label>
+            <NuxtLink
+              v-if="hiddenTemplateCount"
+              to="/templates"
+              class="tpl-hidden-link muted"
+              title="Manage which templates are listed here"
+            >
+              {{ hiddenTemplateCount }} hidden
+            </NuxtLink>
+          </div>
           <select
             id="tpl"
             v-model="selectedTemplateId"
@@ -2214,6 +2233,16 @@ function templateOptionLabel(t: MeetupTemplate) {
 </template>
 
 <style scoped>
+.tpl-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.tpl-hidden-link {
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
 .hint {
   margin: 0.35rem 0 0;
   font-size: 0.85rem;

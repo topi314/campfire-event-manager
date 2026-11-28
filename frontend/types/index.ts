@@ -28,6 +28,8 @@ export type MeetupTemplate = {
   originTemplateId?: number | null;
   /** Linked clone with no local overrides (fully follows the original). */
   synced?: boolean;
+  /** Owner-only: left out of the Create/Edit template dropdown. */
+  hidden?: boolean;
   /** Field/group ids locally overridden on a linked clone. */
   overriddenFields?: string[];
   createdAt: string;

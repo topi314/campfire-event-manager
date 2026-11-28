@@ -329,6 +329,67 @@ func (s *Server) setTemplatePublish(w http.ResponseWriter, r *http.Request, publ
 	writeJSON(w, http.StatusOK, t)
 }
 
+// setTemplateHidden hides or shows one of the caller's own templates in the Create template dropdown.
+func (s *Server) setTemplateHidden(w http.ResponseWriter, r *http.Request) {
+	session, _ := auth.GetSession(r)
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	var body struct {
+		Hidden bool `json:"hidden"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	n, err := s.db.SetTemplateHidden(r.Context(), dbsqlc.SetTemplateHiddenParams{
+		TemplateHidden:        body.Hidden,
+		TemplateID:            id,
+		TemplateDiscordUserID: session.Session.UserID,
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to update template")
+		return
+	}
+	if n == 0 {
+		writeError(w, http.StatusNotFound, "template not found")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// setTemplatesHidden hides or shows several of the caller's own templates at once.
+func (s *Server) setTemplatesHidden(w http.ResponseWriter, r *http.Request) {
+	session, _ := auth.GetSession(r)
+	var body struct {
+		IDs    []int64 `json:"ids"`
+		Hidden bool    `json:"hidden"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if len(body.IDs) == 0 {
+		writeError(w, http.StatusBadRequest, "ids required")
+		return
+	}
+	if len(body.IDs) > 1000 {
+		writeError(w, http.StatusBadRequest, "too many ids")
+		return
+	}
+	if _, err := s.db.SetTemplatesHidden(r.Context(), dbsqlc.SetTemplatesHiddenParams{
+		Hidden: body.Hidden,
+		Ids:    body.IDs,
+		UserID: session.Session.UserID,
+	}); err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to update templates")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) sharedTemplates(w http.ResponseWriter, r *http.Request) {
 	session, _ := auth.GetSession(r)
 	templates, err := s.listPublishedTemplates(r.Context(), SharedFilter{

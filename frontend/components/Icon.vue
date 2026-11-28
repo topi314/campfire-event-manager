@@ -14,7 +14,9 @@ export type IconName =
   | "search"
   | "clear"
   | "save"
-  | "create";
+  | "create"
+  | "hide"
+  | "unhide";
 
 defineProps<{
   name: IconName;
@@ -134,6 +136,42 @@ defineProps<{
         stroke="currentColor"
         stroke-width="1.75"
         stroke-linecap="round"
+      />
+    </template>
+
+    <!-- Hide template (list, slashed) -->
+    <template v-else-if="name === 'hide'">
+      <path
+        d="M9 7h10M9 12h10M9 17h10"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+      />
+      <circle cx="5" cy="7" r="1" fill="currentColor" />
+      <circle cx="5" cy="12" r="1" fill="currentColor" />
+      <circle cx="5" cy="17" r="1" fill="currentColor" />
+      <path
+        d="m4 4 16 16"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+      />
+    </template>
+
+    <!-- Unhide template (list with check) -->
+    <template v-else-if="name === 'unhide'">
+      <path
+        d="M4 7h10M4 12h10M4 17h6"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+      />
+      <path
+        d="m14 16.5 2.2 2.2L20.5 14"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
       />
     </template>
 

@@ -15,6 +15,7 @@ type MeetupTemplate struct {
 	Language           *string         `json:"language,omitempty"`
 	OriginID           *int64          `json:"originTemplateId"`
 	Synced             bool            `json:"synced"`
+	Hidden             bool            `json:"hidden"`
 	OverriddenFields   []string        `json:"overriddenFields,omitempty"`
 	CreatedAt          time.Time       `json:"createdAt"`
 	UpdatedAt          time.Time       `json:"updatedAt"`

@@ -1,6 +1,7 @@
 package pokemon
 
 import (
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -263,6 +264,111 @@ func TestUniqueNameLanguages(t *testing.T) {
 	want := []string{"de", "en", "es", "fr", "it", "ja", "ko", "zh"}
 	if strings.Join(unique, ",") != strings.Join(want, ",") {
 		t.Fatalf("unique name languages = %v", unique)
+	}
+}
+
+var latinWordRE = regexp.MustCompile(`[A-Za-z]{2,}`)
+
+func TestFormNamesLocalized(t *testing.T) {
+	cat, err := Catalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sp := range cat {
+		for _, lang := range []string{"ja", "ko", "zh"} {
+			if v := sp.Names[lang]; latinWordRE.MatchString(v) {
+				t.Errorf("%s %s=%q contains untranslated Latin text", sp.Slug, lang, v)
+			}
+		}
+	}
+}
+
+func TestLocalizedNamesUnique(t *testing.T) {
+	cat, err := Catalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]string{}
+	for _, sp := range cat {
+		for lang, v := range sp.Names {
+			key := lang + "\x00" + v
+			if other, ok := seen[key]; ok {
+				t.Errorf("%s name %q shared by %s and %s", lang, v, other, sp.Slug)
+				continue
+			}
+			seen[key] = sp.Slug
+		}
+	}
+}
+
+// Every name/alias must resolve to exactly one entry, so typed names never pick
+// a sibling form with different base stats.
+func TestAliasesResolveToOneEntry(t *testing.T) {
+	cat, err := Catalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := map[string]string{}
+	for _, sp := range cat {
+		texts := append([]string{sp.Name}, sp.Aliases...)
+		for _, v := range sp.Names {
+			texts = append(texts, v)
+		}
+		for _, text := range texts {
+			n := normalizeName(text)
+			if n == "" {
+				continue
+			}
+			if other, ok := owner[n]; ok && other != sp.Slug {
+				t.Errorf("%q resolves to both %s and %s", n, other, sp.Slug)
+				continue
+			}
+			owner[n] = sp.Slug
+		}
+	}
+}
+
+func TestLocalizedFormKeepsFormStats(t *testing.T) {
+	pairs := []struct{ a, b string }{
+		{"Mega Charizard X", "Mega Charizard Y"},
+		{"Giratina (Origin Forme)", "Giratina (Altered Forme)"},
+		{"Landorus (Therian Forme)", "Landorus (Incarnate Forme)"},
+		{"Heat Rotom", "Rotom"},
+		{"Zen Darmanitan", "Galarian Zen Darmanitan"},
+		{"Primal Kyogre", "Kyogre"},
+	}
+	for _, p := range pairs {
+		a, b := MatchEnglish(p.a), MatchEnglish(p.b)
+		if a == nil || b == nil {
+			t.Fatalf("missing %q or %q", p.a, p.b)
+		}
+		if CP(a, 20, 15) == CP(b, 20, 15) {
+			t.Errorf("%s and %s should have different CP", a.Slug, b.Slug)
+		}
+		for _, sp := range []*Species{a, b} {
+			for _, lang := range []string{"de", "fr", "ja", "ko", "zh"} {
+				name := LocalizedName(sp, lang)
+				if got := MatchEnglish(name); got != sp {
+					t.Errorf("%s %s=%q resolves to %v, want %s", sp.Slug, lang, name, got, sp.Slug)
+				}
+			}
+		}
+	}
+}
+
+func TestFormNameSpotChecks(t *testing.T) {
+	if got := LocalizedName(MatchEnglish("Giratina (Origin Forme)"), "de"); got != "Giratina (Urform)" {
+		t.Errorf("origin de=%q", got)
+	}
+	if sp := MatchEnglish("Mega-Glurak Y"); sp == nil || sp.Slug != "mega-charizard-y" {
+		t.Errorf("Mega-Glurak Y → %+v", sp)
+	}
+	m := ResolveEventPokemon("Raid Hour: Mega Charizard X", "Raid Hour", "de", eventcategory.All)
+	if m["eventPokemon"] != "Mega-Glurak X" {
+		t.Errorf("eventPokemon=%q", m["eventPokemon"])
+	}
+	if m["eventPokemon:ja"] != "メガリザードン X" {
+		t.Errorf("eventPokemon:ja=%q", m["eventPokemon:ja"])
 	}
 }
 

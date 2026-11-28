@@ -356,6 +356,7 @@ const eventRows = computed(() => {
   return events.value.map((ev) => {
     const name = (ev.name || "").trim() || "Untitled meetup";
     const cover = coverImageSrc(ev.coverPhotoUrl, apiBase as string);
+    const thumb = coverImageSrc(ev.coverPhotoUrl, apiBase as string, { width: 112 });
     const when = formatInstant(ev.eventTime, timeZone.value, timeFormat.value);
     const end = formatInstantRangeEnd(
       ev.eventTime,
@@ -369,6 +370,7 @@ const eventRows = computed(() => {
       ev,
       name,
       cover,
+      thumb,
       initial: name.slice(0, 1).toUpperCase(),
       when,
       end,
@@ -735,24 +737,6 @@ async function onConfirmDelete() {
         </div>
         <div class="page-head-end">
           <div class="page-actions">
-            <button
-              type="button"
-              :disabled="busy || sharingBulk || !selectedCount || !token"
-              @click="shareSelected"
-            >
-              <Icon name="share" />
-              {{ sharingBulk ? "Copying…" : selectedCount ? `Share (${selectedCount})` : "Share" }}
-            </button>
-            <button
-              v-if="eventTab === 'upcoming'"
-              type="button"
-              class="danger"
-              :disabled="busy || sharingBulk || !selectedCount || !token"
-              @click="askDeleteSelected"
-            >
-              <Icon name="trash" />
-              {{ selectedCount ? `Delete (${selectedCount})` : "Delete" }}
-            </button>
             <NuxtLink to="/create" class="btn primary create-action">
               <Icon name="plus" />
               Create
@@ -821,33 +805,48 @@ async function onConfirmDelete() {
       <p v-if="progress" class="muted">{{ progress }}</p>
       <p v-else-if="loadingEvents && !eventRows.length" class="muted">Loading meetups…</p>
 
-      <div v-if="eventRows.length" class="selection-bar">
-        <label class="select-all">
-          <input
-            type="checkbox"
-            :checked="allSelected"
-            :disabled="busy || sharingBulk"
-            :indeterminate.prop="selectedCount > 0 && !allSelected"
-            @change="toggleSelectAll"
-          />
-          <span>{{ allSelected ? "Deselect all" : "Select all" }}</span>
-        </label>
-        <span v-if="selectedCount" class="muted">{{ selectedCount }} selected</span>
-      </div>
+      <ListBulkBar
+        v-if="eventRows.length"
+        :selected-count="selectedCount"
+        :all-selected="allSelected"
+        :disabled="busy || sharingBulk"
+        @toggle-all="toggleSelectAll"
+        @clear="selectedIds = new Set()"
+      >
+        <button
+          type="button"
+          class="btn"
+          :disabled="busy || sharingBulk || !token"
+          @click="shareSelected"
+        >
+          <Icon name="share" />
+          {{ sharingBulk ? "Copying…" : "Share" }}
+        </button>
+        <button
+          v-if="eventTab === 'upcoming'"
+          type="button"
+          class="btn bulk-danger"
+          :disabled="busy || sharingBulk || !token"
+          @click="askDeleteSelected"
+        >
+          <Icon name="trash" />
+          Delete
+        </button>
+      </ListBulkBar>
 
-      <ul v-if="eventRows.length" class="event-list">
+      <ul v-if="eventRows.length" class="item-list">
         <li
           v-for="row in eventRows"
           :key="row.ev.id"
-          class="event-row"
-          :class="{ selected: isSelected(row.ev.id) }"
+          class="item-row has-check"
+          :class="{ 'is-selected': isSelected(row.ev.id) }"
           role="button"
           tabindex="0"
           :aria-label="eventAriaLabel(row)"
           @click="openDetail(row.ev)"
           @keydown.enter.prevent="openDetail(row.ev)"
         >
-          <label class="event-check" @click.stop @keydown.stop>
+          <label class="item-check" @click.stop @keydown.stop>
             <input
               type="checkbox"
               :checked="isSelected(row.ev.id)"
@@ -856,12 +855,12 @@ async function onConfirmDelete() {
               @change="toggleSelected(row.ev.id)"
             />
           </label>
-          <div class="event-cover" aria-hidden="true">
-            <img v-if="row.cover" :src="row.cover" alt="" />
+          <div class="item-cover" aria-hidden="true">
+            <img v-if="row.thumb" :src="row.thumb" alt="" loading="lazy" decoding="async" />
             <span v-else>{{ row.initial }}</span>
           </div>
-          <div class="event-body">
-            <strong class="event-name">
+          <div class="item-body">
+            <strong class="item-name item-title">
               {{ row.name }}
               <span
                 v-if="row.hasLocation"
@@ -882,9 +881,9 @@ async function onConfirmDelete() {
                 alt=""
                 title="Associated with a live event"
               />
-              <span v-if="row.ongoing" class="ongoing-badge">Ongoing</span>
+              <span v-if="row.ongoing" class="badge">Ongoing</span>
             </strong>
-            <div class="event-meta muted">
+            <div class="item-meta muted">
               <span v-if="selectedClubLabel">{{ selectedClubLabel }}</span>
               <span class="meta-sep">{{ row.when }}</span>
               <span v-if="row.end">→ {{ row.end }}</span>
@@ -892,7 +891,7 @@ async function onConfirmDelete() {
               <span v-if="row.creator" class="meta-sep">by {{ row.creator }}</span>
             </div>
           </div>
-          <div class="row-actions" @click.stop>
+          <div class="item-actions" @click.stop>
             <button
               type="button"
               class="icon-btn"
@@ -1194,99 +1193,12 @@ async function onConfirmDelete() {
   flex: 1;
   min-width: 0;
 }
-.selection-bar {
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-  margin-bottom: 0.75rem;
-  flex-wrap: wrap;
-}
-.select-all {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  cursor: pointer;
-  font-size: 0.9rem;
-}
-.event-check {
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-}
-.event-check input {
-  width: 1.05rem;
-  height: 1.05rem;
-  accent-color: var(--accent);
-}
 .load-more-sentinel {
   height: 1px;
 }
 .load-more-status {
   margin: 0.75rem 0 0;
   text-align: center;
-}
-.event-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-}
-.event-row {
-  display: grid;
-  grid-template-columns: auto auto 1fr auto;
-  gap: 0.85rem;
-  align-items: center;
-  padding: 0.85rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) + 2px);
-  background: color-mix(in srgb, var(--bg-input) 55%, var(--bg-elevated));
-  cursor: pointer;
-}
-.event-row:hover {
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
-}
-.event-row.selected {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  background: color-mix(in srgb, var(--accent) 8%, var(--bg-elevated));
-}
-.event-row:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.event-cover {
-  width: 56px;
-  height: 56px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  overflow: hidden;
-  flex-shrink: 0;
-  background: var(--bg);
-  display: grid;
-  place-items: center;
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: var(--muted);
-  line-height: 1;
-}
-.event-cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.event-body {
-  min-width: 0;
-}
-.event-name {
-  font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.25;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
 }
 .event-flag {
   display: inline-flex;
@@ -1315,24 +1227,10 @@ async function onConfirmDelete() {
   border: 1px solid var(--accent);
   color: var(--accent);
 }
-.event-meta {
-  margin-top: 0.4rem;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.35rem 0.75rem;
-  font-size: 0.82rem;
-}
 .meta-sep::before {
   content: "·";
   margin-right: 0.75rem;
   opacity: 0.6;
-}
-.row-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  flex-shrink: 0;
 }
 .detail-head {
   display: flex;
@@ -1537,25 +1435,6 @@ async function onConfirmDelete() {
   }
   .detail-facts {
     grid-template-columns: 1fr;
-  }
-  .event-row {
-    grid-template-columns: auto auto 1fr;
-    grid-template-areas:
-      "check cover body"
-      "actions actions actions";
-  }
-  .event-check {
-    grid-area: check;
-  }
-  .event-cover {
-    grid-area: cover;
-  }
-  .event-body {
-    grid-area: body;
-  }
-  .row-actions {
-    grid-area: actions;
-    justify-self: end;
   }
 }
 </style>

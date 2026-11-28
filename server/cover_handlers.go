@@ -86,8 +86,27 @@ func (s *Server) getCover(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid cover id")
 		return
 	}
+	width := snapCoverWidth(r.URL.Query().Get("w"))
+
+	// Cover ids are never reused and their bytes never change, so the id (+ width) is a strong ETag.
+	etag := `"cover-` + strconv.FormatInt(id, 10) + "-" + strconv.Itoa(width) + `"`
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	w.Header().Set("ETag", etag)
+	if match := r.Header.Get("If-None-Match"); match != "" && strings.Contains(match, etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+
+	key := coverCacheKey{id: id, w: width}
+	if entry, ok := s.covers.get(key); ok {
+		writeCoverBytes(w, entry.contentType, entry.data)
+		return
+	}
+
 	img, err := s.db.GetCoverImage(r.Context(), id)
 	if err != nil {
+		w.Header().Del("Cache-Control")
+		w.Header().Del("ETag")
 		if database.IsNotFound(err) {
 			writeError(w, http.StatusNotFound, "cover not found")
 			return
@@ -95,11 +114,22 @@ func (s *Server) getCover(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to load cover image")
 		return
 	}
-	w.Header().Set("Content-Type", img.CoverContentType)
-	w.Header().Set("Cache-Control", "private, max-age=86400")
-	w.Header().Set("Content-Length", strconv.Itoa(len(img.CoverData)))
+
+	contentType, data := img.CoverContentType, img.CoverData
+	if width > 0 {
+		if thumb, ok := makeCoverThumb(data, width); ok {
+			contentType, data = "image/jpeg", thumb
+		}
+	}
+	s.covers.put(key, contentType, data)
+	writeCoverBytes(w, contentType, data)
+}
+
+func writeCoverBytes(w http.ResponseWriter, contentType string, data []byte) {
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(img.CoverData)
+	_, _ = w.Write(data)
 }
 
 func (s *Server) deleteCover(w http.ResponseWriter, r *http.Request) {
@@ -125,6 +155,7 @@ func (s *Server) deleteCover(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "cover not found")
 		return
 	}
+	s.covers.deleteCover(id)
 	w.WriteHeader(http.StatusNoContent)
 }
 

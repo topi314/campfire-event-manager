@@ -21,6 +21,7 @@ type Server struct {
 	campfire   *campfire.Client
 	httpClient *http.Client
 	http       *http.Server
+	covers     *coverCache
 }
 
 func New(cfg Config) (*Server, error) {
@@ -34,6 +35,7 @@ func New(cfg Config) (*Server, error) {
 		db:       db,
 		auth:     auth.New(cfg.DiscordAuth, cfg.Server.PublicURL),
 		campfire: campfire.New(cfg.Campfire),
+		covers:   newCoverCache(64 << 20),
 		httpClient: &http.Client{
 			Timeout: 15 * time.Second,
 		},
@@ -140,7 +142,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	}
 	mux.Handle("/", spa)
 
-	return s.cors(s.sessionMiddleware(mux)), nil
+	return s.cors(s.sessionMiddleware(gzipJSON(mux))), nil
 }
 
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {

@@ -1,9 +1,18 @@
-/** Absolute URL for img/src of a stored cover or external https cover. */
-export function coverImageSrc(url: string | null | undefined, apiBase = ""): string {
+/**
+ * Absolute URL for img/src of a stored cover or external https cover.
+ * `width` asks the server for a scaled-down JPEG of a stored cover (external URLs are left alone).
+ */
+export function coverImageSrc(
+  url: string | null | undefined,
+  apiBase = "",
+  opts?: { width?: number },
+): string {
   const raw = (url || "").trim();
   if (!raw) return "";
   if (raw.startsWith("/api/")) {
-    return `${apiBase || ""}${raw}`;
+    const sized =
+      opts?.width && /^\/api\/covers\/\d+$/.test(raw) ? `${raw}?w=${Math.round(opts.width)}` : raw;
+    return `${apiBase || ""}${sized}`;
   }
   return raw;
 }

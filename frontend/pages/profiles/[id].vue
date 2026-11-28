@@ -1,16 +1,13 @@
 <script setup lang="ts">
-import type { MeetupPayload, MeetupTemplate, TemplatePublisher } from "~/types";
-import { TEMPLATE_LANGUAGES, templateLanguageLabel } from "~/utils/languages";
+import type { MeetupTemplate, TemplatePublisher } from "~/types";
+import { templateLanguageLabel } from "~/utils/languages";
 import { formatInstantDate } from "~/utils/datetime";
 import { coverImageSrc } from "~/utils/covers";
-import { categoryFilterOptions } from "~/utils/eventCategory";
-
-const { options: TEMPLATE_CATEGORY_OPTIONS } = useEventCategories();
+import { templateCategory, templatePayload } from "~/composables/useTemplateFilters";
 
 const { user, loaded, ensureAuth } = useAuth();
 const { api } = useApi();
 const { timeZone, timeFormat } = usePreferences();
-const toast = useToast();
 const route = useRoute();
 const { apiBase } = useRuntimeConfig().public;
 
@@ -18,38 +15,31 @@ const profile = ref<TemplatePublisher | null>(null);
 const templates = ref<MeetupTemplate[]>([]);
 const error = ref("");
 const success = ref("");
-const loading = ref(false);
-const busyId = ref<number | null>(null);
-const likeBusyId = ref<number | null>(null);
-
-const q = ref("");
-const category = ref("");
-const language = ref("");
-const sort = ref("published_desc");
+const listLoaded = ref(false);
 const view = ref<"published" | "liked">("published");
 const preview = ref<MeetupTemplate | null>(null);
-const facetCategories = ref<string[]>([]);
-const seenCategories = ref<string[]>([]);
-
-const categoryOptions = computed(() =>
-  categoryFilterOptions(TEMPLATE_CATEGORY_OPTIONS.value, [
-    ...facetCategories.value,
-    ...seenCategories.value,
-    category.value,
-  ]),
-);
-
-watch(templates, (list) => {
-  const next = new Set(seenCategories.value);
-  for (const t of list) {
-    const name = categoryOf(t);
-    if (name) next.add(name);
-  }
-  seenCategories.value = [...next];
-});
 
 const userId = computed(() => String(route.params.id || ""));
 const isOwnProfile = computed(() => !!user.value && user.value.id === userId.value);
+
+// The profile's list is loaded once per view; filtering and sorting happen in memory.
+const filters = useTemplateFilters(templates, {
+  variant: "profile",
+  selfId: computed(() => user.value?.id),
+  likedView: computed(() => view.value === "liked"),
+});
+const selection = useListSelection(computed(() => filters.filtered));
+const actions = usePublishedTemplateActions({
+  templates,
+  preview,
+  error,
+  onUnliked: (id) => {
+    if (view.value !== "liked" || !isOwnProfile.value) return;
+    templates.value = templates.value.filter((x) => x.id !== id);
+    if (preview.value?.id === id) closePreview();
+  },
+});
+const { busyId, likeBusyId, shareBusyId, bulkBusy } = actions;
 
 onMounted(async () => {
   if (!(await ensureAuth())) {
@@ -63,49 +53,38 @@ onMounted(async () => {
 watch(
   () => route.query.view,
   () => {
+    const before = view.value;
     readViewFromRoute();
+    if (view.value !== before) void load();
   },
 );
 
-watch([category, language, sort, userId, view], () => {
-  if (userId.value) load();
-});
-
 watch(userId, () => {
-  seenCategories.value = [];
-  facetCategories.value = [];
+  if (userId.value) void load();
 });
 
 function readViewFromRoute() {
   const v = typeof route.query.view === "string" ? route.query.view : "";
   view.value = v === "liked" && isOwnProfile.value ? "liked" : "published";
-  if (view.value === "liked" && sort.value === "published_desc") {
-    sort.value = "liked_desc";
-  } else if (view.value === "published" && sort.value === "liked_desc") {
-    sort.value = "published_desc";
-  }
 }
 
 async function setView(next: "published" | "liked") {
   if (view.value === next) return;
-  view.value = next;
-  if (next === "liked") sort.value = "liked_desc";
-  else if (sort.value === "liked_desc") sort.value = "published_desc";
   closePreview();
+  selection.clear();
   await navigateTo(
-    {
-      path: route.path,
-      query: next === "liked" ? { view: "liked" } : {},
-    },
+    { path: route.path, query: next === "liked" ? { view: "liked" } : {} },
     { replace: true },
   );
 }
 
+/** Published view rows have no publisher of their own; it's the profile owner. */
+function creatorOf(t: MeetupTemplate): TemplatePublisher | null {
+  return t.publisher || (view.value === "published" ? profile.value : null);
+}
+
 function openPreview(t: MeetupTemplate) {
-  preview.value = {
-    ...t,
-    publisher: t.publisher || (view.value === "published" ? profile.value || undefined : t.publisher),
-  };
+  preview.value = { ...t, publisher: creatorOf(t) || undefined };
 }
 
 function closePreview() {
@@ -114,113 +93,39 @@ function closePreview() {
 
 async function load() {
   if (!userId.value) return;
-  loading.value = true;
+  listLoaded.value = false;
   error.value = "";
   try {
-    const params = new URLSearchParams();
-    if (view.value === "liked") params.set("view", "liked");
-    if (q.value.trim()) params.set("q", q.value.trim());
-    if (category.value) params.set("category", category.value);
-    if (language.value) params.set("language", language.value);
-    if (sort.value) params.set("sort", sort.value);
-    const qs = params.toString();
+    const qs = view.value === "liked" ? "?view=liked" : "";
     const data = await api<{ user: TemplatePublisher; templates: MeetupTemplate[] }>(
-      `/api/profiles/${encodeURIComponent(userId.value)}${qs ? `?${qs}` : ""}`,
+      `/api/profiles/${encodeURIComponent(userId.value)}${qs}`,
     );
     profile.value = data.user;
     templates.value = data.templates || [];
-    if (view.value === "published") void loadFacets();
+    selection.prune(templates.value.map((t) => t.id));
   } catch (e: any) {
     error.value = e.message || "Failed to load profile";
     profile.value = null;
     templates.value = [];
   } finally {
-    loading.value = false;
+    listLoaded.value = true;
   }
-}
-
-function onSearchSubmit() {
-  load();
-}
-
-async function loadFacets() {
-  if (!userId.value || view.value !== "published") return;
-  try {
-    const data = await api<{ categories: string[] }>(
-      `/api/templates/shared/facets?publisherId=${encodeURIComponent(userId.value)}`,
-    );
-    facetCategories.value = data.categories || [];
-  } catch {
-    facetCategories.value = [];
-  }
-}
-
-function parsePayload(t: MeetupTemplate): MeetupPayload {
-  return (typeof t.payload === "string" ? JSON.parse(t.payload) : t.payload) as MeetupPayload;
 }
 
 function categoryOf(t: MeetupTemplate) {
-  return (parsePayload(t).category || "").trim();
+  return templateCategory(t);
 }
 
 function coverOf(t: MeetupTemplate) {
-  return coverImageSrc(parsePayload(t).coverPhotoUrl, apiBase as string);
+  return coverImageSrc(templatePayload(t).coverPhotoUrl, apiBase as string, { width: 112 });
 }
 
 async function addToMine(t: MeetupTemplate) {
-  busyId.value = t.id;
-  error.value = "";
-  success.value = "";
-  try {
-    await api(`/api/templates/${t.id}/clone`, { method: "POST" });
-    toast.success("Added to My templates", t.name || undefined);
-    closePreview();
-  } catch (e: any) {
-    error.value = e.message || "Failed to add template";
-  } finally {
-    busyId.value = null;
-  }
+  if (await actions.addToMine(t)) closePreview();
 }
 
-type LikeState = {
-  likeCount: number;
-  likedByMe: boolean;
-  likers?: MeetupTemplate["likers"];
-};
-
-function applyLikeState(id: number, state: LikeState) {
-  const patch = {
-    likeCount: state.likeCount,
-    likedByMe: state.likedByMe,
-    likers: state.likers || [],
-  };
-  const idx = templates.value.findIndex((x) => x.id === id);
-  if (idx >= 0) {
-    templates.value[idx] = { ...templates.value[idx], ...patch };
-  }
-  if (preview.value?.id === id) {
-    preview.value = { ...preview.value, ...patch };
-  }
-}
-
-async function toggleLike(t: MeetupTemplate) {
-  likeBusyId.value = t.id;
-  error.value = "";
-  try {
-    const liked = !!t.likedByMe;
-    const state = await api<LikeState>(`/api/templates/${t.id}/like`, {
-      method: liked ? "DELETE" : "POST",
-    });
-    applyLikeState(t.id, state);
-    if (view.value === "liked" && isOwnProfile.value && !state.likedByMe) {
-      templates.value = templates.value.filter((x) => x.id !== t.id);
-      if (preview.value?.id === t.id) closePreview();
-    }
-  } catch (e: any) {
-    error.value = e.message || "Failed to update like";
-  } finally {
-    likeBusyId.value = null;
-  }
+async function bulkAdd() {
+  if (await actions.bulkAddToMine(selection.selected.value)) selection.clear();
 }
 </script>
 
@@ -278,92 +183,108 @@ async function toggleLike(t: MeetupTemplate) {
         </button>
       </div>
 
-      <form class="filters" @submit.prevent="onSearchSubmit">
-        <div class="field" style="margin-bottom: 0">
-          <label for="profile-q">Search</label>
-          <input id="profile-q" v-model="q" type="search" placeholder="Template name…" />
-        </div>
-        <div class="field" style="margin-bottom: 0">
-          <label for="profile-cat">Category</label>
-          <select id="profile-cat" v-model="category">
-            <option value="">Any</option>
-            <option v-for="c in categoryOptions" :key="c" :value="c">{{ c }}</option>
-          </select>
-        </div>
-        <div class="field" style="margin-bottom: 0">
-          <label for="profile-lang">Language</label>
-          <select id="profile-lang" v-model="language">
-            <option value="">Any</option>
-            <option v-for="l in TEMPLATE_LANGUAGES" :key="l.code" :value="l.code">
-              {{ l.label }}
-            </option>
-          </select>
-        </div>
-        <div class="field" style="margin-bottom: 0">
-          <label for="profile-sort">Sort</label>
-          <select id="profile-sort" v-model="sort">
-            <option v-if="view === 'liked'" value="liked_desc">Recently liked</option>
-            <option value="published_desc">Newest published</option>
-            <option value="updated_desc">Recently updated</option>
-            <option value="likes_desc">Most liked</option>
-            <option value="name_asc">Name A–Z</option>
-          </select>
-        </div>
-        <button type="submit" class="primary" style="align-self: end">Search</button>
-      </form>
+      <TemplateFilters :filters="filters" :hide-creator="view === 'published'" />
 
       <p v-if="error" class="error">{{ error }}</p>
       <p v-if="success" class="success">{{ success }}</p>
-      <p v-if="loading" class="muted">Loading…</p>
+      <p v-if="!listLoaded" class="muted">Loading…</p>
 
-      <ul v-else-if="templates.length" class="shared-list">
+      <ListBulkBar
+        v-if="listLoaded && filters.filtered.length"
+        :selected-count="selection.selected.value.length"
+        :all-selected="selection.allSelected.value"
+        :disabled="bulkBusy"
+        @toggle-all="selection.toggleAll"
+        @clear="selection.clear"
+      >
+        <button type="button" class="btn" :disabled="bulkBusy" @click="bulkAdd">
+          <Icon name="add" />
+          Add to my templates
+        </button>
+        <button
+          type="button"
+          class="btn"
+          :disabled="bulkBusy || !selection.selected.value.some((t) => !t.likedByMe)"
+          @click="actions.bulkSetLiked(selection.selected.value, true)"
+        >
+          Like
+        </button>
+        <button
+          type="button"
+          class="btn"
+          :disabled="bulkBusy || !selection.selected.value.some((t) => t.likedByMe)"
+          @click="actions.bulkSetLiked(selection.selected.value, false)"
+        >
+          Unlike
+        </button>
+      </ListBulkBar>
+
+      <ul v-if="listLoaded && filters.filtered.length" class="item-list">
         <li
-          v-for="t in templates"
+          v-for="t in filters.filtered"
           :key="t.id"
+          class="item-row has-check"
+          :class="{ 'is-selected': selection.isSelected(t) }"
           role="button"
           tabindex="0"
           @click="openPreview(t)"
           @keydown.enter.prevent="openPreview(t)"
         >
-          <div class="shared-cover" aria-hidden="true">
-            <img v-if="coverOf(t)" :src="coverOf(t)" alt="" />
-            <span v-else class="cover-fallback">{{ (t.name || "?").slice(0, 1).toUpperCase() }}</span>
+          <label class="item-check" @click.stop @keydown.enter.stop>
+            <input
+              type="checkbox"
+              :checked="selection.isSelected(t)"
+              :aria-label="`Select ${t.name}`"
+              @change="selection.toggle(t)"
+            />
+          </label>
+          <div class="item-cover" aria-hidden="true">
+            <img v-if="coverOf(t)" :src="coverOf(t)" alt="" loading="lazy" decoding="async" />
+            <span v-else>{{ (t.name || "?").slice(0, 1).toUpperCase() }}</span>
           </div>
-          <div class="shared-body">
-            <div class="shared-title-row">
-              <strong class="shared-name">{{ t.name }}</strong>
+          <div class="item-body">
+            <div class="item-title">
+              <strong class="item-name">{{ t.name }}</strong>
               <span v-if="categoryOf(t)" class="cat-badge">{{ categoryOf(t) }}</span>
               <span v-if="t.language" class="cat-badge">{{ templateLanguageLabel(t.language) }}</span>
             </div>
-            <p v-if="t.publishDescription" class="listing-desc muted">
-              {{ t.publishDescription }}
-            </p>
-            <div class="shared-meta muted">
-              <div v-if="view === 'liked' && t.publisher" class="publisher">
-                <span>by</span>
-                <NuxtLink :to="`/profiles/${t.publisher.id}`" @click.stop>
+            <p v-if="t.publishDescription" class="item-desc muted">{{ t.publishDescription }}</p>
+            <div class="item-meta muted">
+              <span v-if="creatorOf(t)" class="meta-person">
+                by
+                <NuxtLink :to="`/profiles/${creatorOf(t)?.id}`" @click.stop>
                   <img
-                    v-if="t.publisher.avatarUrl"
-                    :src="t.publisher.avatarUrl"
+                    v-if="creatorOf(t)?.avatarUrl"
+                    :src="creatorOf(t)?.avatarUrl"
                     alt=""
                     class="meta-avatar"
                   />
-                  <span>{{ t.publisher.displayName || t.publisher.username }}</span>
+                  <span>{{ creatorOf(t)?.displayName || creatorOf(t)?.username }}</span>
                 </NuxtLink>
-              </div>
-              <span v-if="t.publishedAt" :class="{ 'meta-sep': view === 'liked' && t.publisher }">
+              </span>
+              <span v-if="t.publishedAt" class="meta-sep">
                 {{ formatInstantDate(t.publishedAt, timeZone, timeFormat) }}
               </span>
             </div>
           </div>
-          <div class="row-actions" @click.stop>
+          <div class="item-actions" @click.stop>
+            <button
+              type="button"
+              class="icon-btn"
+              title="Copy link"
+              aria-label="Copy link"
+              :disabled="shareBusyId === t.id"
+              @click="actions.copyShareLink(t)"
+            >
+              <Icon name="share" />
+            </button>
             <TemplateLikes
               compact
               :show-likers="false"
               :template="t"
               :creator-id="t.publisher?.id || t.discordUserId"
               :busy="likeBusyId === t.id"
-              @toggle="toggleLike(t)"
+              @toggle="actions.toggleLike(t)"
             />
             <button
               type="button"
@@ -378,7 +299,10 @@ async function toggleLike(t: MeetupTemplate) {
           </div>
         </li>
       </ul>
-      <p v-else-if="!loading && profile" class="muted">
+      <p v-else-if="listLoaded && templates.length" class="muted">
+        No templates match these filters.
+      </p>
+      <p v-else-if="listLoaded && profile" class="muted">
         <template v-if="view === 'liked'">
           You haven’t liked any templates yet.
         </template>
@@ -394,7 +318,7 @@ async function toggleLike(t: MeetupTemplate) {
         :like-busy="likeBusyId === preview.id"
         @close="closePreview"
         @add="addToMine(preview)"
-        @toggle-like="toggleLike(preview)"
+        @toggle-like="actions.toggleLike(preview)"
       />
     </div>
   </AppShell>
@@ -440,160 +364,5 @@ async function toggleLike(t: MeetupTemplate) {
 }
 .view-tabs button:hover:not(.active) {
   color: var(--text);
-}
-.filters {
-  display: grid;
-  grid-template-columns: minmax(8rem, 1.4fr) minmax(7rem, 1fr) minmax(7rem, 1fr) minmax(7rem, 1fr) auto;
-  gap: 0.65rem 0.75rem;
-  margin: 0.85rem 0 1.15rem;
-  align-items: end;
-}
-@media (max-width: 700px) {
-  .filters {
-    grid-template-columns: 1fr;
-  }
-}
-.shared-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-}
-.shared-list li {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 0.85rem;
-  align-items: center;
-  padding: 0.85rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) + 2px);
-  background: color-mix(in srgb, var(--bg-input) 55%, var(--bg-elevated));
-  cursor: pointer;
-  transition: border-color 0.12s ease, background 0.12s ease;
-}
-.shared-list li:hover {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-  background: color-mix(in srgb, var(--bg-input) 80%, var(--bg-elevated));
-}
-.shared-cover {
-  width: 56px;
-  height: 56px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  overflow: hidden;
-  flex-shrink: 0;
-  background: var(--bg);
-  display: grid;
-  place-items: center;
-}
-.shared-cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.cover-fallback {
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: var(--muted);
-  line-height: 1;
-}
-.shared-body {
-  min-width: 0;
-}
-.shared-title-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 0.55rem;
-}
-.shared-name {
-  font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.25;
-}
-.cat-badge {
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  padding: 0.12rem 0.45rem;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  color: var(--muted);
-  background: var(--bg);
-}
-.listing-desc {
-  margin: 0.35rem 0 0;
-  font-size: 0.88rem;
-  line-height: 1.4;
-  white-space: pre-wrap;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.shared-meta {
-  margin-top: 0.4rem;
-  font-size: 0.82rem;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem 0.75rem;
-}
-.publisher {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-.publisher a {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  color: inherit;
-  text-decoration: none;
-}
-.publisher a:hover {
-  color: var(--accent);
-}
-.meta-avatar {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  object-fit: cover;
-  display: block;
-}
-.meta-sep::before {
-  content: "·";
-  margin-right: 0.75rem;
-  opacity: 0.6;
-}
-.row-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem;
-  flex-shrink: 0;
-  justify-content: flex-end;
-}
-@media (max-width: 560px) {
-  .shared-list li {
-    grid-template-columns: auto 1fr;
-    grid-template-areas:
-      "cover body"
-      "actions actions";
-  }
-  .shared-cover {
-    grid-area: cover;
-  }
-  .shared-body {
-    grid-area: body;
-  }
-  .row-actions {
-    grid-area: actions;
-    justify-self: end;
-  }
 }
 </style>

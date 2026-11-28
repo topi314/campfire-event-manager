@@ -1,15 +1,10 @@
 <script setup lang="ts">
-import type { MeetupPayload, MeetupTemplate } from "~/types";
+import type { MeetupTemplate } from "~/types";
 import { formatInstant } from "~/utils/datetime";
-import {
-  TEMPLATE_LANGUAGES,
-  templateLanguageLabel,
-} from "~/utils/languages";
+import { templateLanguageLabel } from "~/utils/languages";
 import { coverImageSrc } from "~/utils/covers";
-import { categoryFilterOptions } from "~/utils/eventCategory";
 import { copyTemplateBrowseUrl } from "~/utils/templateShare";
-
-const { options: TEMPLATE_CATEGORY_OPTIONS } = useEventCategories();
+import { templateCategory, templatePayload } from "~/composables/useTemplateFilters";
 
 const { user, loaded, ensureAuth } = useAuth();
 const { api } = useApi();
@@ -25,6 +20,7 @@ if (typeof legacy === "string" && /^\d+$/.test(legacy)) {
 }
 
 const templates = ref<MeetupTemplate[]>([]);
+const listLoaded = ref(false);
 const error = ref("");
 const success = ref("");
 const importing = ref(false);
@@ -32,132 +28,44 @@ const publishingId = ref<number | null>(null);
 const unlinkingId = ref<number | null>(null);
 const shareBusyId = ref<number | null>(null);
 const hiddenBusyId = ref<number | null>(null);
-const selectedIds = ref<Set<number>>(new Set());
 const bulkBusy = ref(false);
 const publishTarget = ref<MeetupTemplate | null>(null);
 const publishDescription = ref("");
 const preview = ref<MeetupTemplate | null>(null);
 
-const filterQ = ref("");
-const filterCategory = ref("");
-const filterLanguage = ref("");
-const filterCreator = ref("");
-const filterStatus = ref<"all" | "published" | "private" | "shown" | "hidden">("all");
-const sort = ref<"updated_desc" | "created_desc" | "name_asc" | "published_desc">(
-  "updated_desc",
-);
+const filters = useTemplateFilters(templates, {
+  variant: "mine",
+  selfId: computed(() => user.value?.id),
+});
+const filteredTemplates = computed(() => filters.filtered);
+const selection = useListSelection(filteredTemplates);
+const selectedTemplates = selection.selected;
 
 onMounted(async () => {
+  // Don't wait for /api/me before asking for the list; the session cookie is all the API needs.
+  const listing = load();
   if (!(await ensureAuth())) return;
-  await load();
+  await listing;
 });
 
 async function load() {
   try {
     templates.value = await api<MeetupTemplate[]>("/api/templates");
-    const ids = new Set(templates.value.map((t) => t.id));
-    selectedIds.value = new Set([...selectedIds.value].filter((id) => ids.has(id)));
+    selection.prune(templates.value.map((t) => t.id));
   } catch (e: any) {
     error.value = e.message || "Failed to load templates";
-  }
-}
-
-function parsePayload(t: MeetupTemplate): MeetupPayload {
-  try {
-    const raw = typeof t.payload === "string" ? JSON.parse(t.payload) : t.payload;
-    return (raw && typeof raw === "object" ? raw : {}) as MeetupPayload;
-  } catch {
-    return {} as MeetupPayload;
+  } finally {
+    listLoaded.value = true;
   }
 }
 
 function coverOf(t: MeetupTemplate) {
-  return coverImageSrc(parsePayload(t).coverPhotoUrl, apiBase as string);
+  return coverImageSrc(templatePayload(t).coverPhotoUrl, apiBase as string, { width: 112 });
 }
 
 function categoryLabel(t: MeetupTemplate) {
-  return (parsePayload(t).category || "").trim();
+  return templateCategory(t);
 }
-
-function originCreatorLabel(t: MeetupTemplate) {
-  const p = t.origin?.publisher;
-  if (!p) return "";
-  return (p.displayName || p.username || "").trim();
-}
-
-const categoryOptions = computed(() =>
-  categoryFilterOptions(
-    TEMPLATE_CATEGORY_OPTIONS.value,
-    templates.value.map((t) => categoryLabel(t)),
-  ),
-);
-
-const creatorOptions = computed(() => {
-  const byId = new Map<string, string>();
-  for (const t of templates.value) {
-    const p = t.origin?.publisher;
-    if (!p?.id) continue;
-    const label = (p.displayName || p.username || p.id).trim();
-    if (!label) continue;
-    if (!byId.has(p.id)) byId.set(p.id, label);
-  }
-  return [...byId.entries()]
-    .map(([id, label]) => ({ id, label }))
-    .sort((a, b) => a.label.localeCompare(b.label));
-});
-
-const filteredTemplates = computed(() => {
-  const q = filterQ.value.trim().toLowerCase();
-  const list = templates.value.filter((t) => {
-    if (filterStatus.value === "published" && !t.publishedAt) return false;
-    if (filterStatus.value === "private" && t.publishedAt) return false;
-    if (filterStatus.value === "shown" && t.hidden) return false;
-    if (filterStatus.value === "hidden" && !t.hidden) return false;
-    if (filterCategory.value && categoryLabel(t) !== filterCategory.value) return false;
-    if (
-      filterLanguage.value &&
-      (t.language || "").toLowerCase() !== filterLanguage.value
-    ) {
-      return false;
-    }
-    if (filterCreator.value) {
-      if ((t.origin?.publisher?.id || "") !== filterCreator.value) return false;
-    }
-    if (q) {
-      const hay = [
-        t.name,
-        t.publishDescription || "",
-        categoryLabel(t),
-        templateLanguageLabel(t.language),
-        originCreatorLabel(t),
-      ]
-        .join(" ")
-        .toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
-  });
-
-  return [...list].sort((a, b) => {
-    switch (sort.value) {
-      case "name_asc":
-        return a.name.localeCompare(b.name) || b.id - a.id;
-      case "created_desc":
-        return (b.createdAt || "").localeCompare(a.createdAt || "") || b.id - a.id;
-      case "published_desc": {
-        const ap = a.publishedAt || "";
-        const bp = b.publishedAt || "";
-        if (ap && bp) return bp.localeCompare(ap) || b.id - a.id;
-        if (ap) return -1;
-        if (bp) return 1;
-        return (b.updatedAt || "").localeCompare(a.updatedAt || "") || b.id - a.id;
-      }
-      case "updated_desc":
-      default:
-        return (b.updatedAt || "").localeCompare(a.updatedAt || "") || b.id - a.id;
-    }
-  });
-});
 
 function startCreate() {
   navigateTo("/templates/new");
@@ -408,46 +316,6 @@ function plural(n: number) {
   return `${n} ${n === 1 ? "template" : "templates"}`;
 }
 
-/** Selected templates that are still in the current filtered view. */
-const selectedTemplates = computed(() =>
-  filteredTemplates.value.filter((t) => selectedIds.value.has(t.id)),
-);
-
-const allFilteredSelected = computed(
-  () =>
-    filteredTemplates.value.length > 0 &&
-    filteredTemplates.value.every((t) => selectedIds.value.has(t.id)),
-);
-
-const someFilteredSelected = computed(
-  () => selectedTemplates.value.length > 0 && !allFilteredSelected.value,
-);
-
-function isSelected(t: MeetupTemplate) {
-  return selectedIds.value.has(t.id);
-}
-
-function toggleSelected(t: MeetupTemplate) {
-  const next = new Set(selectedIds.value);
-  if (next.has(t.id)) next.delete(t.id);
-  else next.add(t.id);
-  selectedIds.value = next;
-}
-
-function toggleSelectAll() {
-  const next = new Set(selectedIds.value);
-  if (allFilteredSelected.value) {
-    for (const t of filteredTemplates.value) next.delete(t.id);
-  } else {
-    for (const t of filteredTemplates.value) next.add(t.id);
-  }
-  selectedIds.value = next;
-}
-
-function clearSelection() {
-  selectedIds.value = new Set();
-}
-
 async function bulkSetHidden(hidden: boolean) {
   const list = selectedTemplates.value.filter((t) => !!t.hidden !== hidden);
   if (!list.length || bulkBusy.value) return;
@@ -559,141 +427,80 @@ async function bulkDelete() {
         <p v-if="error" class="error">{{ error }}</p>
         <p v-if="success" class="success">{{ success }}</p>
 
-        <div v-if="templates.length" class="filters">
-          <div class="field" style="margin-bottom: 0">
-            <label for="mine-q">Search</label>
-            <input
-              id="mine-q"
-              v-model="filterQ"
-              type="search"
-              placeholder="Name or listing…"
-            />
-          </div>
-          <div class="field" style="margin-bottom: 0">
-            <label for="mine-cat">Category</label>
-            <select id="mine-cat" v-model="filterCategory">
-              <option value="">Any</option>
-              <option v-for="c in categoryOptions" :key="c" :value="c">{{ c }}</option>
-            </select>
-          </div>
-          <div class="field" style="margin-bottom: 0">
-            <label for="mine-lang">Language</label>
-            <select id="mine-lang" v-model="filterLanguage">
-              <option value="">Any</option>
-              <option v-for="l in TEMPLATE_LANGUAGES" :key="l.code" :value="l.code">
-                {{ l.label }}
-              </option>
-            </select>
-          </div>
-          <div class="field" style="margin-bottom: 0">
-            <label for="mine-creator">Creator</label>
-            <select id="mine-creator" v-model="filterCreator">
-              <option value="">Any</option>
-              <option v-for="c in creatorOptions" :key="c.id" :value="c.id">
-                {{ c.label }}
-              </option>
-            </select>
-          </div>
-          <div class="field" style="margin-bottom: 0">
-            <label for="mine-status">Status</label>
-            <select id="mine-status" v-model="filterStatus">
-              <option value="all">All</option>
-              <option value="published">Published</option>
-              <option value="private">Private</option>
-              <option value="shown">Visible</option>
-              <option value="hidden">Hidden</option>
-            </select>
-          </div>
-          <div class="field" style="margin-bottom: 0">
-            <label for="mine-sort">Sort</label>
-            <select id="mine-sort" v-model="sort">
-              <option value="updated_desc">Recently updated</option>
-              <option value="created_desc">Newest created</option>
-              <option value="published_desc">Newest published</option>
-              <option value="name_asc">Name A–Z</option>
-            </select>
-          </div>
-        </div>
+        <TemplateFilters v-if="templates.length" :filters="filters" />
 
-        <div v-if="filteredTemplates.length" class="bulk-bar">
-          <label class="bulk-select-all">
-            <input
-              type="checkbox"
-              :checked="allFilteredSelected"
-              :indeterminate="someFilteredSelected"
-              @change="toggleSelectAll"
-            />
-            <span v-if="selectedTemplates.length">{{ selectedTemplates.length }} selected</span>
-            <span v-else class="muted">Select all</span>
-          </label>
-          <div v-if="selectedTemplates.length" class="bulk-actions">
-            <button
-              type="button"
-              class="btn"
-              :disabled="bulkBusy || !selectedTemplates.some((t) => !t.hidden)"
-              @click="bulkSetHidden(true)"
-            >
-              <Icon name="hide" />
-              Hide
-            </button>
-            <button
-              type="button"
-              class="btn"
-              :disabled="bulkBusy || !selectedTemplates.some((t) => t.hidden)"
-              @click="bulkSetHidden(false)"
-            >
-              <Icon name="unhide" />
-              Unhide
-            </button>
-            <button type="button" class="btn" :disabled="bulkBusy" @click="bulkExport">
-              <Icon name="export" />
-              Export
-            </button>
-            <button type="button" class="btn bulk-danger" :disabled="bulkBusy" @click="bulkDelete">
-              <Icon name="trash" />
-              Delete
-            </button>
-            <button type="button" class="btn" :disabled="bulkBusy" @click="clearSelection">
-              Clear
-            </button>
-          </div>
-        </div>
+        <ListBulkBar
+          v-if="filteredTemplates.length"
+          :selected-count="selectedTemplates.length"
+          :all-selected="selection.allSelected.value"
+          :disabled="bulkBusy"
+          @toggle-all="selection.toggleAll"
+          @clear="selection.clear"
+        >
+          <button
+            type="button"
+            class="btn"
+            :disabled="bulkBusy || !selectedTemplates.some((t) => !t.hidden)"
+            @click="bulkSetHidden(true)"
+          >
+            <Icon name="hide" />
+            Hide
+          </button>
+          <button
+            type="button"
+            class="btn"
+            :disabled="bulkBusy || !selectedTemplates.some((t) => t.hidden)"
+            @click="bulkSetHidden(false)"
+          >
+            <Icon name="unhide" />
+            Unhide
+          </button>
+          <button type="button" class="btn" :disabled="bulkBusy" @click="bulkExport">
+            <Icon name="export" />
+            Export
+          </button>
+          <button type="button" class="btn bulk-danger" :disabled="bulkBusy" @click="bulkDelete">
+            <Icon name="trash" />
+            Delete
+          </button>
+        </ListBulkBar>
 
-        <ul v-if="filteredTemplates.length" class="mine-list">
+        <ul v-if="filteredTemplates.length" class="item-list">
           <li
             v-for="t in filteredTemplates"
             :key="t.id"
-            :class="{ 'is-hidden': t.hidden, 'is-selected': isSelected(t) }"
+            class="item-row has-check"
+            :class="{ 'is-dimmed': t.hidden, 'is-selected': selection.isSelected(t) }"
             role="button"
             tabindex="0"
             @click="openPreview(t)"
             @keydown.enter.prevent="openPreview(t)"
           >
-            <label class="mine-check" @click.stop @keydown.enter.stop>
+            <label class="item-check" @click.stop @keydown.enter.stop>
               <input
                 type="checkbox"
-                :checked="isSelected(t)"
+                :checked="selection.isSelected(t)"
                 :aria-label="`Select ${t.name}`"
-                @change="toggleSelected(t)"
+                @change="selection.toggle(t)"
               />
             </label>
-            <div class="mine-cover" aria-hidden="true">
-              <img v-if="coverOf(t)" :src="coverOf(t)" alt="" />
-              <span v-else class="cover-fallback">{{ (t.name || "?").slice(0, 1).toUpperCase() }}</span>
+            <div class="item-cover" aria-hidden="true">
+              <img v-if="coverOf(t)" :src="coverOf(t)" alt="" loading="lazy" decoding="async" />
+              <span v-else>{{ (t.name || "?").slice(0, 1).toUpperCase() }}</span>
             </div>
-            <div class="mine-body">
-              <div class="mine-title-row">
-                <strong class="mine-name">{{ t.name }}</strong>
+            <div class="item-body">
+              <div class="item-title">
+                <strong class="item-name">{{ t.name }}</strong>
                 <span v-if="t.publishedAt" class="badge">Published</span>
-                <span v-if="t.origin && t.synced" class="badge synced">Synced</span>
+                <span v-if="t.origin && t.synced" class="badge subtle">Synced</span>
                 <span v-if="t.hidden" class="cat-badge" title="Not listed in the Create template dropdown">Hidden</span>
                 <span v-if="categoryLabel(t)" class="cat-badge">{{ categoryLabel(t) }}</span>
                 <span v-if="t.language" class="cat-badge">{{ templateLanguageLabel(t.language) }}</span>
               </div>
-              <p v-if="t.publishDescription" class="listing-desc muted">
+              <p v-if="t.publishDescription" class="item-desc muted">
                 {{ t.publishDescription }}
               </p>
-              <div class="mine-meta muted">
+              <div class="item-meta muted">
                 <span>Updated {{ formatInstant(t.updatedAt, timeZone, timeFormat) }}</span>
                 <template v-if="t.origin">
                   <span class="meta-sep">
@@ -714,7 +521,7 @@ async function bulkDelete() {
                 </template>
               </div>
             </div>
-            <div class="row-actions" @click.stop>
+            <div class="item-actions" @click.stop>
               <button
                 type="button"
                 class="icon-btn icon-btn-accent"
@@ -811,6 +618,7 @@ async function bulkDelete() {
             </div>
           </li>
         </ul>
+        <p v-else-if="!listLoaded" class="muted">Loading…</p>
         <p v-else-if="templates.length" class="muted">No templates match these filters.</p>
         <p v-else class="muted">No templates yet. Create one to get started.</p>
 
@@ -894,211 +702,8 @@ async function bulkDelete() {
   gap: 0.5rem;
   flex-wrap: wrap;
 }
-.filters {
-  display: grid;
-  grid-template-columns: minmax(7rem, 1.2fr) repeat(5, minmax(6rem, 1fr));
-  gap: 0.65rem 0.75rem;
-  margin: 0 0 1.15rem;
-  align-items: end;
-}
-@media (max-width: 1100px) {
-  .filters {
-    grid-template-columns: 1fr 1fr 1fr;
-  }
-}
-@media (max-width: 560px) {
-  .filters {
-    grid-template-columns: 1fr;
-  }
-}
-.mine-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-}
-.mine-list li {
-  display: grid;
-  grid-template-columns: auto auto 1fr auto;
-  gap: 0.85rem;
-  align-items: center;
-  padding: 0.85rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) + 2px);
-  background: color-mix(in srgb, var(--bg-input) 55%, var(--bg-elevated));
-  cursor: pointer;
-  transition: border-color 0.12s ease, background 0.12s ease;
-}
-.mine-list li:hover {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-  background: color-mix(in srgb, var(--bg-input) 80%, var(--bg-elevated));
-}
-.mine-list li.is-selected {
-  border-color: var(--accent);
-}
-.mine-check {
-  display: flex;
-  align-items: center;
-  margin: 0;
-  padding: 0.35rem;
-  cursor: pointer;
-}
-.mine-check input {
-  margin: 0;
-}
-.bulk-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
-  margin: 0 0 0.65rem;
-  padding: 0 1rem 0 1.35rem;
-  min-height: 2.4rem;
-}
-.bulk-select-all {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  margin: 0;
-  cursor: pointer;
-  font-size: 0.88rem;
-  color: var(--text);
-}
-.bulk-select-all input {
-  margin: 0;
-}
-.bulk-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-.bulk-danger:hover:not(:disabled) {
-  color: var(--danger);
-  border-color: var(--danger);
-}
-.mine-list li.is-hidden .mine-cover,
-.mine-list li.is-hidden .mine-body {
-  opacity: 0.6;
-}
-.mine-cover {
-  width: 56px;
-  height: 56px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  overflow: hidden;
-  flex-shrink: 0;
-  background: var(--bg);
-  display: grid;
-  place-items: center;
-}
-.mine-cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.cover-fallback {
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: var(--muted);
-  line-height: 1;
-}
-.mine-body {
-  min-width: 0;
-}
-.mine-title-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 0.55rem;
-}
-.mine-name {
-  font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.25;
-}
-.badge {
-  font-size: 0.7rem;
-  font-weight: 600;
-  padding: 0.12rem 0.45rem;
-  border-radius: 999px;
-  border: 1px solid var(--accent);
-  color: var(--accent);
-}
-.badge.synced {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  color: var(--muted);
-  background: color-mix(in srgb, var(--accent) 12%, var(--bg));
-}
-.cat-badge {
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  padding: 0.12rem 0.45rem;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  color: var(--muted);
-  background: var(--bg);
-}
-.listing-desc {
-  margin: 0.35rem 0 0;
-  font-size: 0.88rem;
-  line-height: 1.4;
-  white-space: pre-wrap;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.mine-meta {
-  margin-top: 0.4rem;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.35rem 0.75rem;
-  font-size: 0.82rem;
-}
-.meta-sep::before {
-  content: "·";
-  margin-right: 0.75rem;
-  opacity: 0.6;
-}
-.row-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  flex-shrink: 0;
-}
-.origin {
-  margin: 0 0 0.75rem;
-  font-size: 0.85rem;
-}
 .hint {
   margin: 0.35rem 0 0;
   font-size: 0.85rem;
-}
-@media (max-width: 560px) {
-  .mine-list li {
-    grid-template-columns: auto auto 1fr;
-    grid-template-areas:
-      "check cover body"
-      "actions actions actions";
-  }
-  .mine-check {
-    grid-area: check;
-  }
-  .mine-cover {
-    grid-area: cover;
-  }
-  .mine-body {
-    grid-area: body;
-  }
-  .row-actions {
-    grid-area: actions;
-    justify-self: end;
-  }
 }
 </style>

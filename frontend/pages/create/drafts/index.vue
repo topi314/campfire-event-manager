@@ -382,7 +382,7 @@ const draftRows = computed(() =>
     const raw = parseDraftPayload(item);
     const text = resolveDraftTextFields(raw, timeZone.value);
     const name = text.name || "?";
-    const cover = coverImageSrc(text.coverPhotoUrl, apiBase as string);
+    const cover = coverImageSrc(text.coverPhotoUrl, apiBase as string, { width: 112 });
     return {
       item,
       name,
@@ -411,24 +411,6 @@ const draftRows = computed(() =>
         </div>
         <div class="page-head-end">
           <div class="page-actions">
-            <button
-              type="button"
-              class="primary"
-              :disabled="posting || busy || !selectedCount || !token"
-              @click="askPostSelected"
-            >
-              <Icon name="post" />
-              {{ posting ? "Posting…" : selectedCount ? `Post (${selectedCount})` : "Post" }}
-            </button>
-            <button
-              type="button"
-              class="danger"
-              :disabled="posting || busy || !selectedCount"
-              @click="askClearSelected"
-            >
-              <Icon name="trash" />
-              {{ selectedCount ? `Delete (${selectedCount})` : "Delete" }}
-            </button>
             <NuxtLink to="/create" class="btn primary create-action">
               <Icon name="plus" />
               Create
@@ -442,33 +424,47 @@ const draftRows = computed(() =>
       <p v-if="error" class="error">{{ error }}</p>
       <p v-if="success" class="success">{{ success }}</p>
 
-      <div v-if="draftRows.length" class="selection-bar">
-        <label class="select-all">
-          <input
-            type="checkbox"
-            :checked="allSelected"
-            :disabled="posting || busy"
-            :indeterminate.prop="selectedCount > 0 && !allSelected"
-            @change="toggleSelectAll"
-          />
-          <span>{{ allSelected ? "Deselect all" : "Select all" }}</span>
-        </label>
-        <span v-if="selectedCount" class="muted">{{ selectedCount }} selected</span>
-      </div>
+      <ListBulkBar
+        v-if="draftRows.length"
+        :selected-count="selectedCount"
+        :all-selected="allSelected"
+        :disabled="posting || busy"
+        @toggle-all="toggleSelectAll"
+        @clear="selectedIds = new Set()"
+      >
+        <button
+          type="button"
+          class="btn primary"
+          :disabled="posting || busy || !token"
+          @click="askPostSelected"
+        >
+          <Icon name="post" />
+          {{ posting ? "Posting…" : "Post" }}
+        </button>
+        <button
+          type="button"
+          class="btn bulk-danger"
+          :disabled="posting || busy"
+          @click="askClearSelected"
+        >
+          <Icon name="trash" />
+          Delete
+        </button>
+      </ListBulkBar>
 
-      <ul v-if="draftRows.length" class="draft-list">
+      <ul v-if="draftRows.length" class="item-list">
         <li
           v-for="row in draftRows"
           :key="row.item.id"
-          class="draft-row"
-          :class="{ selected: isSelected(row.item.id) }"
+          class="item-row has-check"
+          :class="{ 'is-selected': isSelected(row.item.id) }"
           role="button"
           tabindex="0"
           :aria-label="`Edit ${row.name}`"
           @click="edit(row.item.id)"
           @keydown.enter.prevent="edit(row.item.id)"
         >
-          <label class="draft-check" @click.stop>
+          <label class="item-check" @click.stop @keydown.enter.stop>
             <input
               type="checkbox"
               :checked="isSelected(row.item.id)"
@@ -477,13 +473,15 @@ const draftRows = computed(() =>
               @change="toggleSelected(row.item.id)"
             />
           </label>
-          <div class="draft-cover" aria-hidden="true">
-            <img v-if="row.cover" :src="row.cover" alt="" />
+          <div class="item-cover" aria-hidden="true">
+            <img v-if="row.cover" :src="row.cover" alt="" loading="lazy" decoding="async" />
             <span v-else>{{ row.initial }}</span>
           </div>
-          <div class="draft-body">
-            <strong class="draft-name">{{ row.name }}</strong>
-            <div class="draft-meta muted">
+          <div class="item-body">
+            <div class="item-title">
+              <strong class="item-name">{{ row.name }}</strong>
+            </div>
+            <div class="item-meta muted">
               <span>{{ row.clubName }}</span>
               <span class="meta-sep">{{ row.liveEventName }}</span>
               <span class="meta-sep">{{ row.templateName }}</span>
@@ -491,7 +489,7 @@ const draftRows = computed(() =>
               <span v-if="row.creator" class="meta-sep">by {{ row.creator }}</span>
             </div>
           </div>
-          <div class="row-actions" @click.stop>
+          <div class="item-actions" @click.stop>
             <button
               type="button"
               class="icon-btn icon-btn-accent"
@@ -576,128 +574,5 @@ const draftRows = computed(() =>
 }
 .page-actions .create-action {
   margin-left: 0.25rem;
-}
-.selection-bar {
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-  margin-bottom: 0.75rem;
-  flex-wrap: wrap;
-}
-.select-all {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  cursor: pointer;
-  font-size: 0.9rem;
-}
-.draft-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-}
-.draft-list li {
-  display: grid;
-  grid-template-columns: auto auto 1fr auto;
-  gap: 0.85rem;
-  align-items: center;
-  padding: 0.85rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) + 2px);
-  background: color-mix(in srgb, var(--bg-input) 55%, var(--bg-elevated));
-  cursor: pointer;
-}
-.draft-list li:hover {
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
-}
-.draft-list li.selected {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  background: color-mix(in srgb, var(--accent) 8%, var(--bg-elevated));
-}
-.draft-list li:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.draft-check {
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-}
-.draft-check input {
-  width: 1.05rem;
-  height: 1.05rem;
-  accent-color: var(--accent);
-}
-.draft-cover {
-  width: 56px;
-  height: 56px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  overflow: hidden;
-  flex-shrink: 0;
-  background: var(--bg);
-  display: grid;
-  place-items: center;
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: var(--muted);
-  line-height: 1;
-}
-.draft-cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.draft-body {
-  min-width: 0;
-}
-.draft-name {
-  font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.25;
-}
-.draft-meta {
-  margin-top: 0.4rem;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.35rem 0.75rem;
-  font-size: 0.82rem;
-}
-.meta-sep::before {
-  content: "·";
-  margin-right: 0.75rem;
-  opacity: 0.6;
-}
-.row-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  flex-shrink: 0;
-}
-@media (max-width: 560px) {
-  .draft-list li {
-    grid-template-columns: auto auto 1fr;
-    grid-template-areas:
-      "check cover body"
-      "actions actions actions";
-  }
-  .draft-check {
-    grid-area: check;
-  }
-  .draft-cover {
-    grid-area: cover;
-  }
-  .draft-body {
-    grid-area: body;
-  }
-  .row-actions {
-    grid-area: actions;
-    justify-self: end;
-  }
 }
 </style>

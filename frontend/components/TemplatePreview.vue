@@ -54,7 +54,7 @@ const payload = computed((): MeetupPayload => {
 });
 
 const cover = computed(() =>
-  coverImageSrc(payload.value.coverPhotoUrl, apiBase as string),
+  coverImageSrc(payload.value.coverPhotoUrl, apiBase as string, { width: 800 }),
 );
 
 const languageLabel = computed(() => templateLanguageLabel(props.template.language));
@@ -140,7 +140,7 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="preview-body">
-        <img v-if="cover" class="cover" :src="cover" alt="" />
+        <img v-if="cover" class="cover" :src="cover" alt="" decoding="async" />
 
         <dl class="meta">
           <template v-if="template.publishDescription">

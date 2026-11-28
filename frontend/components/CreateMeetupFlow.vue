@@ -712,9 +712,16 @@ watch(
   { deep: true },
 );
 
-watch(selectedLiveEventId, () => {
-  eventPokemonDirty.value = new Set();
-});
+// Sync flush: a draft load sets selectedLiveEventId and then pins its saved
+// eventPokemon values as dirty. A deferred reset would run after that and drop
+// the pins, so the next resolve would overwrite the saved Pokémon names.
+watch(
+  selectedLiveEventId,
+  () => {
+    eventPokemonDirty.value = new Set();
+  },
+  { flush: "sync" },
+);
 
 async function resolveSchedule(opts?: {
   liveEvent?: LiveEvent | null;

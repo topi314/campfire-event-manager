@@ -770,54 +770,23 @@ function onSubmit() {
           />
         </div>
         <div class="field" style="margin-bottom: 0">
-          <div class="field-label-row">
-            <label>Location</label>
-            <span v-if="isOverridden('location')" class="override-tools">
-              <span class="override-badge">Custom</span>
-              <button type="button" class="linkish" @click="resetField('location')">
-                Reset to original
-              </button>
-            </span>
-          </div>
-          <ClientOnly>
-            <LocationPicker
-              v-model="location"
-              :jitter-meters="form.locationJitterMeters"
-              @place="onPlaceSelected"
-              @update:model-value="markField('location')"
-            >
-              <template #meta>
-                <div class="jitter-inline">
-                  <label for="tpl-jitter" title="Random offset so repeated meetup pins don’t stack">
-                    Jitter (m)
-                  </label>
-                  <input
-                    id="tpl-jitter"
-                    v-model.number="form.locationJitterMeters"
-                    type="number"
-                    min="0"
-                    max="500"
-                    step="5"
-                    title="Random radius in meters around the pin. 0 keeps the exact coordinates."
-                    @change="markField('location')"
-                  />
-                </div>
-              </template>
-            </LocationPicker>
-          </ClientOnly>
-          <p class="hint muted">
-            Jitter: random offset so pins don’t stack (0 = exact)
-          </p>
-          <div class="field" style="margin-top: 0.75rem; margin-bottom: 0">
-            <label for="tpl-address">Address</label>
-            <input
-              id="tpl-address"
-              v-model="form.address"
-              type="text"
-              placeholder="Optional — from place search"
-              @input="markField('location')"
-            />
-          </div>
+          <MeetupLocationInput
+            v-model:location="location"
+            v-model:address="form.address"
+            v-model:jitter-meters="form.locationJitterMeters"
+            id-prefix="tpl-loc"
+            @place="onPlaceSelected"
+            @changed="markField('location')"
+          >
+            <template #label-extra>
+              <span v-if="isOverridden('location')" class="override-tools">
+                <span class="override-badge">Custom</span>
+                <button type="button" class="linkish" @click="resetField('location')">
+                  Reset to original
+                </button>
+              </span>
+            </template>
+          </MeetupLocationInput>
         </div>
       </div>
     </div>

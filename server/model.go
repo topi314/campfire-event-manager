@@ -63,3 +63,15 @@ type SharedFilter struct {
 	Sort          string
 	ViewerUserID  string
 }
+
+// SavedSpot is a named meetup location the user saved for reuse.
+type SavedSpot struct {
+	ID                   int64     `json:"id"`
+	Name                 string    `json:"name"`
+	Latitude             float64   `json:"latitude"`
+	Longitude            float64   `json:"longitude"`
+	Address              string    `json:"address"`
+	LocationJitterMeters int       `json:"locationJitterMeters"`
+	CreatedAt            time.Time `json:"createdAt"`
+	UpdatedAt            time.Time `json:"updatedAt"`
+}

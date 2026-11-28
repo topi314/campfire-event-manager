@@ -297,3 +297,24 @@ export type MeetupDraftItem = {
   updatedAt: string;
   creator?: DraftCreator;
 };
+
+/** A named meetup location the user saved for reuse (`/api/spots`). */
+export type SavedSpot = {
+  id: number;
+  name: string;
+  latitude: number;
+  longitude: number;
+  address: string;
+  /** Random-offset radius in meters (0 = exact). */
+  locationJitterMeters: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type SavedSpotInput = {
+  name: string;
+  latitude: number;
+  longitude: number;
+  address: string;
+  locationJitterMeters: number;
+};

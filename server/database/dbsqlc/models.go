@@ -17,6 +17,18 @@ type CoverImage struct {
 	CoverCreatedAt     pgtype.Timestamp
 }
 
+type SavedSpot struct {
+	SpotID                   int64
+	SpotDiscordUserID        string
+	SpotName                 string
+	SpotLatitude             float64
+	SpotLongitude            float64
+	SpotAddress              string
+	SpotLocationJitterMeters int32
+	SpotCreatedAt            pgtype.Timestamp
+	SpotUpdatedAt            pgtype.Timestamp
+}
+
 type Stat struct {
 	StatKind  string
 	StatCount int64

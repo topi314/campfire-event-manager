@@ -566,9 +566,9 @@ function onDetailsInput(value: string) {
   draft.details = value;
 }
 
-function onAddressInput(e: Event) {
+function onAddressChange(value: string) {
   if (textViewMode.value === "preview") return;
-  draft.address = (e.target as HTMLInputElement).value;
+  draft.address = value;
 }
 
 /** Prefs/user load after setup — keep the select in sync until the user overrides it. */
@@ -2121,47 +2121,17 @@ function templateOptionLabel(t: MeetupTemplate) {
             <CoverPhotoField v-model="draft.coverPhotoUrl" />
           </div>
           <div class="field" style="margin-bottom: 0">
-            <label>Location</label>
-            <ClientOnly>
-              <LocationPicker
-                v-model="draftLocation"
-                :initial-center="draftLocation || undefined"
-                :jitter-meters="mode === 'create' ? draft.locationJitterMeters : 0"
-                @place="onPlaceSelected"
-              >
-                <template v-if="mode === 'create'" #meta>
-                  <div class="jitter-inline">
-                    <label for="jitter" title="Random offset so repeated meetup pins don’t stack">
-                      Jitter (m)
-                    </label>
-                    <input
-                      id="jitter"
-                      v-model.number="draft.locationJitterMeters"
-                      type="number"
-                      min="0"
-                      max="500"
-                      step="5"
-                      title="Random radius in meters around the pin. 0 keeps the exact coordinates."
-                    />
-                  </div>
-                </template>
-              </LocationPicker>
-            </ClientOnly>
-            <p v-if="mode === 'create'" class="hint muted">
-              Jitter: random offset so pins don’t stack (0 = exact)
-            </p>
-            <div class="field" style="margin-top: 0.75rem; margin-bottom: 0">
-              <label for="address">Address</label>
-              <input
-                id="address"
-                :value="textViewMode === 'edit' ? draft.address : previewText.address"
-                type="text"
-                :readonly="textViewMode === 'preview'"
-                :class="{ 'preview-field': textViewMode === 'preview' }"
-                placeholder="Optional — from place search"
-                @input="onAddressInput"
-              />
-            </div>
+            <MeetupLocationInput
+              v-model:location="draftLocation"
+              v-model:jitter-meters="draft.locationJitterMeters"
+              :address="draft.address"
+              :address-display="textViewMode === 'preview' ? previewText.address : undefined"
+              :address-readonly="textViewMode === 'preview'"
+              :show-jitter="mode === 'create'"
+              id-prefix="meetup-loc"
+              @update:address="onAddressChange"
+              @place="onPlaceSelected"
+            />
           </div>
         </div>
       </div>

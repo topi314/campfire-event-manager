@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const { user, loaded, ensureAuth } = useAuth();
+const isDev = import.meta.dev;
 
 onMounted(async () => {
   if (await ensureAuth()) {
@@ -23,6 +24,20 @@ onMounted(async () => {
       <p v-else>
         <a class="btn primary" href="/auth/login?rd=/create">Login with Discord</a>
       </p>
+      <!-- Only in `nuxt dev`; the API side needs `go run -tags dev`. -->
+      <p v-if="isDev && !(loaded && user)" class="dev-login">
+        <a class="btn" href="/auth/dev-login?user=1&rd=/create">Dev login (User 1)</a>
+        <a class="btn" href="/auth/dev-login?user=2&rd=/create">Dev login (User 2)</a>
+      </p>
     </div>
   </div>
 </template>
+
+<style scoped>
+.dev-login {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
+}
+</style>

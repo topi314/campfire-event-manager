@@ -80,6 +80,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /auth/login/callback", s.loginCallback)
 	mux.HandleFunc("POST /auth/logout", s.logout)
 	mux.HandleFunc("POST /logout", s.logout) // alias
+	s.registerDevRoutes(mux)
 	mux.HandleFunc("GET /api/me", s.requireAuth(s.apiMe))
 	mux.HandleFunc("GET /api/stats", s.requireAuth(s.apiStats))
 	mux.HandleFunc("PATCH /api/me", s.requireAuth(s.apiUpdateMe))
@@ -104,6 +105,11 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /api/templates/{id}/like", s.requireAuth(s.likeTemplate))
 	mux.HandleFunc("DELETE /api/templates/{id}/like", s.requireAuth(s.unlikeTemplate))
 	mux.HandleFunc("GET /api/profiles/{userId}", s.requireAuth(s.getProfile))
+
+	mux.HandleFunc("GET /api/spots", s.requireAuth(s.listSavedSpots))
+	mux.HandleFunc("POST /api/spots", s.requireAuth(s.createSavedSpot))
+	mux.HandleFunc("PUT /api/spots/{id}", s.requireAuth(s.updateSavedSpot))
+	mux.HandleFunc("DELETE /api/spots/{id}", s.requireAuth(s.deleteSavedSpot))
 
 	mux.HandleFunc("GET /api/drafts", s.requireAuth(s.listDrafts))
 	mux.HandleFunc("POST /api/drafts", s.requireAuth(s.createDraft))

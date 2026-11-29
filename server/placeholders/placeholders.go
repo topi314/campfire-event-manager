@@ -45,6 +45,12 @@ var BuiltinKeys = []string{
 	"eventPokemonFloorSuperMegaRaidWeather",
 	"eventPokemonFloorShadowRaid",
 	"eventPokemonFloorShadowRaidWeather",
+	"eventPokemonResearchWP",
+	"eventPokemonEggWP",
+	"eventPokemonRaidWP",
+	"eventPokemonSuperMegaRaidWP",
+	"eventPokemonShadowRaidWP",
+	"eventPokemonMaxBattleWP",
 }
 
 var builtinByNorm = func() map[string]string {
@@ -108,14 +114,14 @@ func isCalendarName(base string) bool {
 
 func recognizedSuffixBase(base string) bool {
 	base = strings.TrimSpace(base)
-	return strings.EqualFold(base, "eventPokemon") || isTimeLayout(base) || isCalendarName(base)
+	return pokemon.IsLangPinnableBase(base) || isTimeLayout(base) || isCalendarName(base)
 }
 
 func keepSuffix(base, suffix string) bool {
 	if suffix == "" {
 		return false
 	}
-	if strings.EqualFold(base, "eventPokemon") {
+	if pokemon.IsLangPinnableBase(base) {
 		_, _, ok := pokemon.SplitLang(base + ":" + suffix)
 		return ok
 	}
@@ -350,7 +356,7 @@ func lookupPinnedLang(values map[string]string, key string) (string, bool) {
 		return "", false
 	}
 	base, _, _ := pokemon.SplitIndex(rest)
-	if !strings.EqualFold(strings.TrimSpace(base), "eventPokemon") {
+	if !pokemon.IsLangPinnableBase(base) {
 		return "", false
 	}
 	if i := strings.IndexByte(lang, '-'); i > 0 {

@@ -174,6 +174,46 @@ func TestApplyPinnedEventPokemonLanguage(t *testing.T) {
 	}
 }
 
+func TestApplyPinnedWPSummary(t *testing.T) {
+	ctx := Context{
+		LiveEventName:    "Raid Hour: Squirtle, Wartortle",
+		Category:         "Raid Hour",
+		Language:         "de",
+		CategoryPatterns: map[string][]string{"Raid Hour": {"Raid Hour"}},
+	}
+	fields := ResolveAndApply(TextFields{
+		Details: "{{eventPokemonEggWP}} / {{eventPokemonEggWP:en}} / {{eventPokemonEggWP[2]:fr}} / {{eventPokemonEggWP:pt}} / {{eventPokemonEggWP:zh-CN}} / {{eventPokemonEggWP:zz}}",
+	}, ctx, nil)
+	parts := strings.Split(fields.Details, " / ")
+	if len(parts) != 6 {
+		t.Fatalf("details=%q", fields.Details)
+	}
+	checks := []struct{ prefix, suffix string }{
+		{"Schiggy: ", " WP"},  // meetup language
+		{"Squirtle: ", " CP"}, // :en
+		{"Carabaffe: ", " PC"},
+		{"Squirtle: ", " PC"}, // pt: English names, PC unit
+		{"杰尼龟: ", " CP"},      // zh-CN → zh
+		{"Squirtle: ", " CP"}, // unknown → English
+	}
+	for i, c := range checks {
+		first := strings.SplitN(parts[i], "\n", 2)[0]
+		if !strings.HasPrefix(first, c.prefix) || !strings.HasSuffix(first, c.suffix) {
+			t.Errorf("part %d=%q want %q…%q", i, parts[i], c.prefix, c.suffix)
+		}
+	}
+	if !strings.Contains(parts[1], "\nWartortle: ") {
+		t.Errorf("en list should have both lines: %q", parts[1])
+	}
+}
+
+func TestApplyPinnedWPSummaryNoSpecies(t *testing.T) {
+	fields := ResolveAndApply(TextFields{Details: "[{{eventPokemonRaidWP:en}}]"}, Context{Language: "de"}, nil)
+	if fields.Details != "[]" {
+		t.Errorf("details=%q", fields.Details)
+	}
+}
+
 func TestCalendarNames(t *testing.T) {
 	start := time.Date(2026, 10, 2, 12, 0, 0, 0, time.UTC) // Friday
 	de := ResolveBuiltins(Context{EventTime: start, TimeZone: "UTC", Language: "de"})

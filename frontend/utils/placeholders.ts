@@ -66,6 +66,12 @@ export const EVENT_POKEMON_BASE_KEYS = [
   "eventPokemonFloorSuperMegaRaidWeather",
   "eventPokemonFloorShadowRaid",
   "eventPokemonFloorShadowRaidWeather",
+  "eventPokemonResearchWP",
+  "eventPokemonEggWP",
+  "eventPokemonRaidWP",
+  "eventPokemonSuperMegaRaidWP",
+  "eventPokemonShadowRaidWP",
+  "eventPokemonMaxBattleWP",
 ] as const;
 
 export const BUILTIN_PLACEHOLDERS: BuiltinPlaceholder[] = [
@@ -280,6 +286,50 @@ export const BUILTIN_PLACEHOLDERS: BuiltinPlaceholder[] = [
     example: "1829",
     group: "eventPokemon",
   },
+  {
+    key: "eventPokemonRaidWP",
+    label: "Raid CP summary",
+    description:
+      "One line per Pokémon: raid CP range (10/10/10 to 15/15/15, level 20) and the weather-boosted range (level 25), marked with the weather that boosts it (☀️ 🌧️ ⛅ ☁️ 🌬️ ❄️ 🌫️; two icons for dual types). Unit follows the meetup language (WP, CP, PC, PL).",
+    example: "Gogoat: 1522–1598 WP | ☀️ 1903–1998 WP",
+    group: "eventPokemon",
+  },
+  {
+    key: "eventPokemonSuperMegaRaidWP",
+    label: "Super mega raid CP summary",
+    description: "Like the raid summary, with the 11/11/11 super mega raid floor.",
+    example: "Gogoat: 1537–1598 WP | ☀️ 1922–1998 WP",
+    group: "eventPokemon",
+  },
+  {
+    key: "eventPokemonShadowRaidWP",
+    label: "Shadow raid CP summary",
+    description: "Like the raid summary, with the 6/6/6 shadow raid floor.",
+    example: "Gogoat: 1463–1598 WP | ☀️ 1829–1998 WP",
+    group: "eventPokemon",
+  },
+  {
+    key: "eventPokemonMaxBattleWP",
+    label: "Max Battle CP summary",
+    description:
+      "Dynamax / Gigantamax Max Battle catch CP range (10/10/10 to 15/15/15, level 20). No weather boost.",
+    example: "Gogoat: 1522–1598 WP",
+    group: "eventPokemon",
+  },
+  {
+    key: "eventPokemonEggWP",
+    label: "Egg CP summary",
+    description: "Egg hatch CP range (10/10/10 to 15/15/15, level 20). No weather boost.",
+    example: "Gogoat: 1522–1598 WP",
+    group: "eventPokemon",
+  },
+  {
+    key: "eventPokemonResearchWP",
+    label: "Research CP summary",
+    description: "Research encounter CP range (10/10/10 to 15/15/15, level 15). No weather boost.",
+    example: "Gogoat: 1142–1199 WP",
+    group: "eventPokemon",
+  },
 ];
 
 /** Case-insensitive identity for placeholder keys. */
@@ -324,6 +374,16 @@ function isEventPokemonNameBase(base: string): boolean {
   return normalizePlaceholderKey(base) === "eventpokemon";
 }
 
+/** One-line-per-Pokémon CP summaries (eventPokemonRaidWP, …). */
+const WP_SUMMARY_KEYS = new Set(
+  EVENT_POKEMON_BASE_KEYS.filter((k) => /WP$/.test(k)).map((k) => normalizePlaceholderKey(k)),
+);
+
+/** Bases that accept a :lang pin: event Pokémon names and the WP summaries. */
+function isEventPokemonPinnableBase(base: string): boolean {
+  return isEventPokemonNameBase(base) || WP_SUMMARY_KEYS.has(normalizePlaceholderKey(base));
+}
+
 function isTimeLayoutBase(base: string): boolean {
   return TIME_LAYOUT_KEYS.has(normalizePlaceholderKey(base));
 }
@@ -334,7 +394,7 @@ function isCalendarNameBase(base: string): boolean {
 }
 
 function recognizedSuffixBase(base: string): boolean {
-  return isEventPokemonNameBase(base) || isTimeLayoutBase(base) || isCalendarNameBase(base);
+  return isEventPokemonPinnableBase(base) || isTimeLayoutBase(base) || isCalendarNameBase(base);
 }
 
 function calendarLanguagePin(suffix: string | null): string | null {
@@ -352,7 +412,7 @@ export function splitPlaceholderSuffix(key: string): { rest: string; suffix: str
 
 function keptSuffix(base: string, suffix: string | null): string | null {
   if (!suffix) return null;
-  if (isEventPokemonNameBase(base) && LANG_SUFFIX_RE.test(`:${suffix}`)) return suffix;
+  if (isEventPokemonPinnableBase(base) && LANG_SUFFIX_RE.test(`:${suffix}`)) return suffix;
   if (isCalendarNameBase(base)) return calendarLanguagePin(suffix);
   if (isTimeLayoutBase(base) && isTimeFormatId(suffix)) return suffix;
   return null;
@@ -396,7 +456,7 @@ export function isEventPokemonNameKey(key: string): boolean {
 export function isEventPokemonBaseKey(key: string): boolean {
   const { rest, lang } = splitPlaceholderLang(key);
   const { base } = splitPlaceholderIndex(rest);
-  if (lang) return isEventPokemonNameBase(base);
+  if (lang) return isEventPokemonPinnableBase(base);
   const n = normalizePlaceholderKey(base);
   return EVENT_POKEMON_BASE_KEYS.some((k) => normalizePlaceholderKey(k) === n);
 }
@@ -650,7 +710,7 @@ function lookupPinnedLang(
   const { rest, lang } = splitPlaceholderLang(key);
   if (!lang) return undefined;
   const { base } = splitPlaceholderIndex(rest);
-  if (!isEventPokemonNameBase(base)) return undefined;
+  if (!isEventPokemonPinnableBase(base)) return undefined;
   const hyphen = lang.indexOf("-");
   if (hyphen > 0) {
     const regional = lookupPlaceholderValue(values, `${rest}:${lang.slice(0, hyphen)}`);
@@ -790,7 +850,7 @@ function parseSuggestionQuery(query: string): SuggestionQuery | null {
     const head = q.slice(0, colon);
     const langPrefix = q.slice(colon + 1);
     if (!LANG_PREFIX_RE.test(langPrefix)) return null;
-    if (head === "eventpokemon" || head === "monthname" || head === "weekday") {
+    if (isEventPokemonPinnableBase(head) || head === "monthname" || head === "weekday") {
       return { kind: "name-lang", base: head, langPrefix };
     }
     return null;
@@ -824,7 +884,10 @@ function languageSuggestions(
       continue;
     }
     const key = `${head}:${lang.code}`;
-    const resolved = values ? lookupPlaceholderValue(values, key)?.trim() ?? "" : "";
+    const full = values ? lookupPlaceholderValue(values, key)?.trim() ?? "" : "";
+    // WP summaries span one line per Pokémon; the menu shows the first.
+    const [firstLine, ...more] = full.split("\n");
+    const resolved = more.length ? `${firstLine} …` : firstLine;
     out.push({
       key,
       label: resolved ? `${label} · ${lang.label} · ${resolved}` : `${label} · ${lang.label}`,
@@ -840,7 +903,7 @@ function languagePin(
   indexes: readonly EventPokemonIndex[],
   indexesKnown: boolean,
 ): { head: string; label: string } | null {
-  if (!isEventPokemonNameBase(item.key) || !INDEX_DIGITS_RE.test(indexDigits)) return null;
+  if (!isEventPokemonPinnableBase(item.key) || !INDEX_DIGITS_RE.test(indexDigits)) return null;
   const n = Number(indexDigits);
   if (indexesKnown && !indexes.some((slot) => slot.index === n)) return null;
   return { head: `${item.key}[${n}]`, label: `${item.label || item.key} (${n})` };
@@ -891,7 +954,7 @@ export function filterPlaceholderSuggestions(
     if (isCalendarNameBase(item.key)) {
       return languageSuggestions(item.key, label, parsed.langPrefix, eventPokemonValues, CALENDAR_LANG_OPTIONS);
     }
-    if (!isEventPokemonNameBase(item.key)) return [];
+    if (!isEventPokemonPinnableBase(item.key)) return [];
     return languageSuggestions(item.key, label, parsed.langPrefix, eventPokemonValues, POKEMON_LANG_OPTIONS);
   }
 
@@ -905,7 +968,7 @@ export function filterPlaceholderSuggestions(
       if (isEventPokemonBaseKey(item.key)) {
         out.push(...indexSuggestions(item, "", indexesFor(item.key)));
       }
-      if (isEventPokemonNameBase(item.key)) {
+      if (isEventPokemonPinnableBase(item.key)) {
         out.push(...languageSuggestions(item.key, item.label || item.key, "", eventPokemonValues, POKEMON_LANG_OPTIONS));
       }
       if (isCalendarNameBase(item.key)) {

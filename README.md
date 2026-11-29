@@ -211,8 +211,11 @@ Use `{{key}}` or `{{key[1]}}` in title, description, address, or cover URL. Buil
 - Raid weather: `{{eventPokemonCeilingRaidWeather}}` / `{{eventPokemonFloorRaidWeather}}` — same IVs at L25
 - Super mega raid: `{{eventPokemonFloorSuperMegaRaid}}` / `{{eventPokemonFloorSuperMegaRaidWeather}}` — 11/11/11 at L20 / L25
 - Shadow raid: `{{eventPokemonFloorShadowRaid}}` / `{{eventPokemonFloorShadowRaidWeather}}` — 6/6/6 at L20 / L25
-- Indexes: `{{eventPokemon[1]}}`, `{{eventPokemonCeilingRaid[2]}}`, … (1-based). Unindexed = full comma-joined list.
-- Language pin (name only): `{{eventPokemon:de}}`, `{{eventPokemon[2]:fr}}`. Unscoped `{{eventPokemon}}` uses the meetup language. Any other code falls back to English. A regional code such as `zh-CN` uses `zh`.
+- CP summaries, one line per Pokémon (`Name: 1522–1598 WP | ☀️ 1903–1998 WP`; the icon is the weather that boosts the species, two for dual types; unit follows the meetup language: WP, CP, PC, PL):
+  `{{eventPokemonRaidWP}}`, `{{eventPokemonSuperMegaRaidWP}}`, `{{eventPokemonShadowRaidWP}}` (with weather range);
+  `{{eventPokemonMaxBattleWP}}` (Dynamax / Gigantamax, L20), `{{eventPokemonEggWP}}`, `{{eventPokemonResearchWP}}` (no weather boost)
+- Indexes: `{{eventPokemon[1]}}`, `{{eventPokemonCeilingRaid[2]}}`, `{{eventPokemonRaidWP[2]}}`, … (1-based). Unindexed = full comma-joined list (summaries: one line each).
+- Language pin (names and CP summaries): `{{eventPokemon:de}}`, `{{eventPokemon[2]:fr}}`, `{{eventPokemonRaidWP:en}}`, `{{eventPokemonEggWP[2]:fr}}`. A pinned summary uses that language's names and unit. Unscoped `{{eventPokemon}}` uses the meetup language. Any other code falls back to English. A regional code such as `zh-CN` uses `zh`.
 
 These codes each have a Pokémon name list of their own.
 

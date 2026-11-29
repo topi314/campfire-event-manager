@@ -196,7 +196,8 @@ onBeforeUnmount(() => {
               <code v-pre>{{eventPokemonCeilingRaid[2]}}</code> — first/second species only.
               Unindexed forms are the full comma-joined list. Out of range → empty.
               Pin a name with <code v-pre>{{eventPokemon:de}}</code> or
-              <code v-pre>{{eventPokemon[2]:fr}}</code>. Unscoped
+              <code v-pre>{{eventPokemon[2]:fr}}</code>, or a CP summary with
+              <code v-pre>{{eventPokemonRaidWP:en}}</code> (names and unit in that language). Unscoped
               <code v-pre>{{eventPokemon}}</code> stays on the meetup language.
               Ceiling and floor keys stay numbers.
             </p>

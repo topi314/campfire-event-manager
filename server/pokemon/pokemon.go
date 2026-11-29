@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -27,6 +28,41 @@ type Species struct {
 	BaseDefense int               `json:"baseDefense"`
 	BaseStamina int               `json:"baseStamina"`
 	Names       map[string]string `json:"names"`
+	Types       []string          `json:"types"`
+}
+
+// weatherBoosts lists GO weather icons in display order with the types each boosts.
+var weatherBoosts = []struct {
+	icon  string
+	types []string
+}{
+	{"☀️", []string{"fire", "grass", "ground"}},     // sunny / clear
+	{"🌧️", []string{"water", "electric", "bug"}},    // rainy
+	{"⛅", []string{"normal", "rock"}},               // partly cloudy
+	{"☁️", []string{"fairy", "fighting", "poison"}}, // cloudy
+	{"🌬️", []string{"dragon", "flying", "psychic"}}, // windy
+	{"❄️", []string{"ice", "steel"}},                // snow
+	{"🌫️", []string{"dark", "ghost"}},               // fog
+}
+
+// WeatherIcons returns the icons of every weather that boosts sp (one or two for
+// dual types), or ⛅ when the types are unknown.
+func WeatherIcons(sp *Species) string {
+	var b strings.Builder
+	if sp != nil {
+		for _, w := range weatherBoosts {
+			for _, t := range w.types {
+				if slices.Contains(sp.Types, t) {
+					b.WriteString(w.icon)
+					break
+				}
+			}
+		}
+	}
+	if b.Len() == 0 {
+		return "⛅"
+	}
+	return b.String()
 }
 
 // CPM for whole levels used by encounter CP placeholders.
@@ -68,6 +104,82 @@ var EventPokemonBaseKeys = []string{
 	"eventPokemonFloorSuperMegaRaidWeather",
 	"eventPokemonFloorShadowRaid",
 	"eventPokemonFloorShadowRaidWeather",
+	"eventPokemonResearchWP",
+	"eventPokemonEggWP",
+	"eventPokemonRaidWP",
+	"eventPokemonSuperMegaRaidWP",
+	"eventPokemonShadowRaidWP",
+	"eventPokemonMaxBattleWP",
+}
+
+// wpRange describes one formatted CP summary placeholder: the encounter level,
+// IV floor (ceiling is always 15/15/15) and whether a weather boost (level 25) exists.
+type wpRange struct {
+	key     string
+	level   int
+	floorIV int
+	weather bool
+}
+
+var wpRanges = []wpRange{
+	{key: "eventPokemonResearchWP", level: 15, floorIV: 10},
+	{key: "eventPokemonEggWP", level: 20, floorIV: 10},
+	{key: "eventPokemonRaidWP", level: 20, floorIV: 10, weather: true},
+	{key: "eventPokemonSuperMegaRaidWP", level: 20, floorIV: 11, weather: true},
+	{key: "eventPokemonShadowRaidWP", level: 20, floorIV: 6, weather: true},
+	// Dynamax / Gigantamax Max Battle catches: level 20, no weather-boosted level 25.
+	{key: "eventPokemonMaxBattleWP", level: 20, floorIV: 10},
+}
+
+const weatherBoostLevel = 25
+
+// IsLangPinnableBase reports whether base (no index, no :lang) accepts a :lang pin:
+// eventPokemon names and the WP summary lines.
+func IsLangPinnableBase(base string) bool {
+	base = strings.TrimSpace(base)
+	if strings.EqualFold(base, "eventPokemon") {
+		return true
+	}
+	for _, r := range wpRanges {
+		if strings.EqualFold(base, r.key) {
+			return true
+		}
+	}
+	return false
+}
+
+// cpUnit is the in-game abbreviation for Combat Power in lang.
+func cpUnit(lang string) string {
+	lang = strings.ToLower(strings.TrimSpace(lang))
+	if i := strings.IndexByte(lang, '-'); i > 0 {
+		lang = lang[:i]
+	}
+	switch lang {
+	case "de":
+		return "WP"
+	case "fr", "es", "pt":
+		return "PC"
+	case "it":
+		return "PL"
+	default:
+		return "CP"
+	}
+}
+
+// formatWPLine renders "Name: 1537–1598 WP | ☀️ 1922–1998 WP" (weather part only when boosted;
+// the icons are the weathers that boost the species).
+func formatWPLine(name string, sp *Species, r wpRange, unit string) string {
+	cpRange := func(level int) string {
+		return fmt.Sprintf("%d–%d %s", CP(sp, level, r.floorIV), CP(sp, level, 15), unit)
+	}
+	line := cpRange(r.level)
+	if r.weather {
+		line += " | " + WeatherIcons(sp) + " " + cpRange(weatherBoostLevel)
+	}
+	if name = strings.TrimSpace(name); name != "" {
+		line = name + ": " + line
+	}
+	return line
 }
 
 var (
@@ -232,8 +344,8 @@ func MatchEnglish(segment string) *Species {
 			return sp
 		}
 	}
-	// Fallback: strip Gigantamax / GMAX prefix (not every species has a GMAX entry).
-	for _, prefix := range []string{"gigantamax ", "gmax ", "g-max "} {
+	// Fallback: strip Gigantamax / GMAX / Dynamax prefix (not every species has its own entry).
+	for _, prefix := range []string{"gigantamax ", "gmax ", "g-max ", "dynamax "} {
 		if strings.HasPrefix(n, prefix) {
 			rest := strings.TrimSpace(n[len(prefix):])
 			if sp := lookupNorm(rest); sp != nil {
@@ -515,6 +627,24 @@ func buildEventPokemonValues(species []*Species, displayNames []string, language
 	join := func(parts []string) string { return strings.Join(parts, ", ") }
 	out["eventPokemon"] = join(names)
 
+	// WP summaries: unpinned keys use the meetup language and display names;
+	// :lang pins (filled in the language loop below) use that language's names and unit.
+	putWP := func(suffix string, lineNames []string, unit string) {
+		for _, r := range wpRanges {
+			lines := make([]string, 0, n)
+			for i := 0; i < n; i++ {
+				if species[i] == nil {
+					continue // unknown species: no stats, so no line
+				}
+				line := formatWPLine(lineNames[i], species[i], r, unit)
+				out[fmt.Sprintf("%s[%d]%s", r.key, i+1, suffix)] = line
+				lines = append(lines, line)
+			}
+			out[r.key+suffix] = strings.Join(lines, "\n")
+		}
+	}
+	putWP("", names, cpUnit(language))
+
 	langs := map[string]struct{}{}
 	addLang := func(code string) {
 		code = strings.ToLower(strings.TrimSpace(code))
@@ -524,6 +654,7 @@ func buildEventPokemonValues(species []*Species, displayNames []string, language
 	}
 	addLang("en")
 	addLang(language)
+	addLang("pt") // no catalog names, but its own CP unit (PC) for pinned summaries
 	for i := 0; i < n; i++ {
 		sp := species[i]
 		if sp == nil || sp.Names == nil {
@@ -546,6 +677,7 @@ func buildEventPokemonValues(species []*Species, displayNames []string, language
 		for i := 0; i < n; i++ {
 			out[fmt.Sprintf("eventPokemon[%d]:%s", i+1, code)] = pinned[i]
 		}
+		putWP(":"+code, pinned, cpUnit(code))
 	}
 	out["eventPokemonCeilingResearch"] = join(ceilingResearch)
 	out["eventPokemonCeilingRaid"] = join(ceilingRaid)

@@ -372,6 +372,113 @@ func TestFormNameSpotChecks(t *testing.T) {
 	}
 }
 
+func TestWPSummaryPlaceholders(t *testing.T) {
+	// Gogoat goldens from TestGogoatCPGoldens.
+	m := ResolveEventPokemon("Raid Hour: Gogoat", "Raid Hour", "de", eventcategory.All)
+	name := m["eventPokemon"]
+	cases := map[string]string{
+		"eventPokemonSuperMegaRaidWP": name + ": 1537–1598 WP | ☀️ 1922–1998 WP",
+		"eventPokemonShadowRaidWP":    name + ": 1463–1598 WP | ☀️ 1829–1998 WP",
+		"eventPokemonEggWP":           name + ": 1522–1598 WP",
+		"eventPokemonMaxBattleWP":     name + ": 1522–1598 WP",
+		"eventPokemonResearchWP":      name + ": 1142–1199 WP",
+	}
+	for k, want := range cases {
+		if got := m[k]; got != want {
+			t.Errorf("%s=%q want %q", k, got, want)
+		}
+		if got := m[k+"[1]"]; got != want {
+			t.Errorf("%s[1]=%q want %q", k, got, want)
+		}
+	}
+	if !strings.Contains(m["eventPokemonRaidWP"], " | ☀️ ") {
+		t.Errorf("raid should include weather: %q", m["eventPokemonRaidWP"])
+	}
+}
+
+func TestWeatherIcons(t *testing.T) {
+	cases := map[string]string{
+		"Gogoat":                  "☀️",   // grass
+		"Squirtle":                "🌧️",   // water
+		"Charizard":               "☀️🌬️", // fire / flying
+		"Mega Charizard X":        "☀️🌬️", // fire / dragon
+		"Alolan Vulpix":           "❄️",   // ice
+		"Vulpix":                  "☀️",   // fire
+		"Heat Rotom":              "☀️🌧️", // electric / fire
+		"Giratina (Origin Forme)": "🌬️🌫️", // ghost / dragon
+		"Snorlax":                 "⛅",    // normal
+		"Gengar":                  "☁️🌫️", // ghost / poison
+		"Paldean Combat Tauros":   "☁️",   // fighting
+	}
+	for name, want := range cases {
+		sp := MatchEnglish(name)
+		if sp == nil {
+			t.Fatalf("%s not found", name)
+		}
+		if got := WeatherIcons(sp); got != want {
+			t.Errorf("%s (%v) = %q want %q", name, sp.Types, got, want)
+		}
+	}
+	if WeatherIcons(nil) != "⛅" {
+		t.Errorf("nil species fallback")
+	}
+}
+
+func TestEveryEntryHasTypes(t *testing.T) {
+	cat, err := Catalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sp := range cat {
+		if len(sp.Types) == 0 || len(sp.Types) > 2 {
+			t.Errorf("%s types=%v", sp.Slug, sp.Types)
+		}
+	}
+}
+
+func TestMaxBattleTitles(t *testing.T) {
+	for _, title := range []string{"Abra Max Monday", "Dynamax Abra Max Monday", "Gigantamax Abra Max Monday"} {
+		got := ExtractSpecies(title, "Max Monday", eventcategory.All)
+		if len(got) != 1 || got[0].Name != "Abra" {
+			t.Errorf("%q → %v", title, got)
+		}
+	}
+	m := ResolveEventPokemon("Abra Max Monday", "Max Monday", "en", eventcategory.All)
+	if v := m["eventPokemonMaxBattleWP"]; !strings.HasPrefix(v, "Abra: ") || strings.Contains(v, " | ") {
+		t.Errorf("max battle=%q", v)
+	}
+}
+
+func TestWPSummaryMultipleAndUnit(t *testing.T) {
+	m := ResolveEventPokemon("Raid Hour: Squirtle, Wartortle", "Raid Hour", "en", eventcategory.All)
+	lines := strings.Split(m["eventPokemonRaidWP"], "\n")
+	if len(lines) != 2 || !strings.HasPrefix(lines[0], "Squirtle: ") || !strings.HasPrefix(lines[1], "Wartortle: ") {
+		t.Fatalf("lines=%q", lines)
+	}
+	if !strings.HasSuffix(lines[0], " CP") {
+		t.Errorf("en unit: %q", lines[0])
+	}
+	if m["eventPokemonRaidWP[2]"] != lines[1] {
+		t.Errorf("[2]=%q", m["eventPokemonRaidWP[2]"])
+	}
+	if m["eventPokemonRaidWP[3]"] != "" {
+		t.Errorf("OOB should be empty, got %q", m["eventPokemonRaidWP[3]"])
+	}
+	empty := ResolveEventPokemon("GO Fest: Squirtle", "GO Fest", "en", eventcategory.All)
+	if v, ok := empty["eventPokemonRaidWP"]; !ok || v != "" {
+		t.Errorf("no species: %q ok=%v", v, ok)
+	}
+}
+
+func TestWPSummarySkipsUnknownSpecies(t *testing.T) {
+	values := map[string]string{}
+	EnrichFromNameOverrides(values, map[string]string{"eventPokemon": "NotARealMon, Squirtle"}, "fr")
+	got := values["eventPokemonEggWP"]
+	if strings.Contains(got, "NotARealMon") || !strings.HasPrefix(got, "Squirtle: ") || !strings.HasSuffix(got, " PC") {
+		t.Errorf("eggWP=%q", got)
+	}
+}
+
 func TestUnmatchedNamePinsTypedString(t *testing.T) {
 	values := map[string]string{"eventPokemon": "NotARealMon"}
 	overrides := map[string]string{"eventPokemon": "NotARealMon"}

@@ -831,21 +831,6 @@ func (s *Server) matchIcons(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"icons": out})
 }
 
-func (s *Server) searchPokemon(w http.ResponseWriter, r *http.Request) {
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	var found []pokemon.Species
-	if q == "" {
-		found = pokemon.List()
-	} else {
-		found = pokemon.Search(q, 20)
-	}
-	out := make([]map[string]string, 0, len(found))
-	for _, sp := range found {
-		out = append(out, map[string]string{"slug": sp.Slug, "name": sp.Name})
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"pokemon": out})
-}
-
 func packVisible(lib dbsqlc.IconLibrary, viewer string) bool {
 	return lib.LibraryDiscordUserID == viewer || lib.LibraryPublishedAt.Valid
 }

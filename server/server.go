@@ -150,7 +150,6 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /api/icons/{id}", s.requireAuth(s.getIcon))
 	mux.HandleFunc("PATCH /api/icons/{id}", s.requireAuth(s.updateIcon))
 	mux.HandleFunc("DELETE /api/icons/{id}", s.requireAuth(s.deleteIcon))
-	mux.HandleFunc("GET /api/pokemon", s.requireAuth(s.searchPokemon))
 
 	mux.HandleFunc("POST /api/covers", s.requireAuth(s.uploadCover))
 	mux.HandleFunc("GET /api/covers/{id}", s.requireAuth(s.getCover))

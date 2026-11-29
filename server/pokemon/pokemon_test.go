@@ -400,12 +400,12 @@ func TestWeatherIcons(t *testing.T) {
 	cases := map[string]string{
 		"Gogoat":                  "☀️",   // grass
 		"Squirtle":                "🌧️",   // water
-		"Charizard":               "☀️🌬️", // fire / flying
-		"Mega Charizard X":        "☀️🌬️", // fire / dragon
+		"Charizard":               "☀️🪁", // fire / flying
+		"Mega Charizard X":        "☀️🪁", // fire / dragon
 		"Alolan Vulpix":           "❄️",   // ice
 		"Vulpix":                  "☀️",   // fire
 		"Heat Rotom":              "☀️🌧️", // electric / fire
-		"Giratina (Origin Forme)": "🌬️🌫️", // ghost / dragon
+		"Giratina (Origin Forme)": "🪁🌫️", // ghost / dragon
 		"Snorlax":                 "⛅",    // normal
 		"Gengar":                  "☁️🌫️", // ghost / poison
 		"Paldean Combat Tauros":   "☁️",   // fighting

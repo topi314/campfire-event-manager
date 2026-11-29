@@ -292,7 +292,7 @@ export const BUILTIN_PLACEHOLDERS: BuiltinPlaceholder[] = [
     key: "eventPokemonRaidWP",
     label: "Raid CP summary",
     description:
-      "One line per Pokémon: raid CP range (10/10/10 to 15/15/15, level 20) and the weather-boosted range (level 25), marked with the weather that boosts it (☀️ 🌧️ ⛅ ☁️ 🌬️ ❄️ 🌫️; two icons for dual types). Unit follows the meetup language (WP, CP, PC, PL).",
+      "One line per Pokémon: raid CP range (10/10/10 to 15/15/15, level 20) and the weather-boosted range (level 25), marked with the weather that boosts it (☀️ 🌧️ ⛅ ☁️ 🪁 ❄️ 🌫️; two icons for dual types). Unit follows the meetup language (WP, CP, PC, PL).",
     example: "Gogoat: 1522–1598 WP | ☀️ 1903–1998 WP",
     group: "eventPokemon",
   },

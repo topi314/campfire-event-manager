@@ -40,7 +40,7 @@ var weatherBoosts = []struct {
 	{"🌧️", []string{"water", "electric", "bug"}},    // rainy
 	{"⛅", []string{"normal", "rock"}},               // partly cloudy
 	{"☁️", []string{"fairy", "fighting", "poison"}}, // cloudy
-	{"🌬️", []string{"dragon", "flying", "psychic"}}, // windy
+	{"🪁", []string{"dragon", "flying", "psychic"}}, // windy
 	{"❄️", []string{"ice", "steel"}},                // snow
 	{"🌫️", []string{"dark", "ghost"}},               // fog
 }

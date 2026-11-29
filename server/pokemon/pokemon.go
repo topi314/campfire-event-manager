@@ -173,16 +173,47 @@ func TypeName(typ, lang string) string {
 	return names["en"]
 }
 
-// typeList renders "Dragon, Ground" with type names in lang.
+// typeEmojis marks each type in mega boost and type lists.
+var typeEmojis = map[string]string{
+	"normal":   "⚪",
+	"fire":     "🔥",
+	"water":    "💧",
+	"grass":    "🌿",
+	"electric": "⚡",
+	"ice":      "🧊",
+	"fighting": "🥊",
+	"poison":   "☠️",
+	"ground":   "⛰️",
+	"flying":   "🪶",
+	"psychic":  "🔮",
+	"bug":      "🐛",
+	"rock":     "🪨",
+	"ghost":    "👻",
+	"dragon":   "🐉",
+	"dark":     "🌑",
+	"steel":    "⚙️",
+	"fairy":    "🧚",
+}
+
+// TypeLabel is the type name in lang with its emoji in front ("🐉 Dragon").
+func TypeLabel(typ, lang string) string {
+	name := TypeName(typ, lang)
+	if e, ok := typeEmojis[strings.ToLower(typ)]; ok {
+		return e + " " + name
+	}
+	return name
+}
+
+// typeList renders "🐉 Dragon, ⛰️ Ground" with type names in lang.
 func typeList(types []string, lang string) string {
 	parts := make([]string, len(types))
 	for i, t := range types {
-		parts[i] = TypeName(t, lang)
+		parts[i] = TypeLabel(t, lang)
 	}
 	return strings.Join(parts, ", ")
 }
 
-// formatMegaBoostLine renders "Name: Dragon, Ground" with type names in lang.
+// formatMegaBoostLine renders "Name: 🐉 Dragon, ⛰️ Ground" with type names in lang.
 func formatMegaBoostLine(name string, sp *Species, lang string) string {
 	list := typeList(sp.Types, lang)
 	if name = strings.TrimSpace(name); name != "" {

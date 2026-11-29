@@ -215,8 +215,8 @@ Use `{{key}}` or `{{key[1]}}` in title, description, address, or cover URL. Buil
   `{{eventPokemonRaidWP}}`, `{{eventPokemonSuperMegaRaidWP}}`, `{{eventPokemonShadowRaidWP}}` (with weather range);
   `{{eventPokemonMaxBattleWP}}` (Dynamax / Gigantamax, L20), `{{eventPokemonEggWP}}`, `{{eventPokemonResearchWP}}` (no weather boost)
 - Indexes: `{{eventPokemon[1]}}`, `{{eventPokemonCeilingRaid[2]}}`, `{{eventPokemonRaidWP[2]}}`, … (1-based). Unindexed = full comma-joined list (summaries: one line each).
-- Mega candy boost: `{{eventPokemonMegaBoost}}` — per Pokémon, its types in the meetup language (`Bulbasaur: Grass, Poison`); any active Mega / Primal of one of these types gives bonus catch candy
-- Types: `{{eventPokemonTypes}}` — all event Pokémon types once (`Grass, Poison`); `{{eventPokemonTypes[2]}}` — one Pokémon's types
+- Mega candy boost: `{{eventPokemonMegaBoost}}` — per Pokémon, its types in the meetup language (`Bulbasaur: 🌿 Grass, ☠️ Poison`, an emoji before each type); any active Mega / Primal of one of these types gives bonus catch candy
+- Types: `{{eventPokemonTypes}}` — all event Pokémon types once (`🌿 Grass, ☠️ Poison`); `{{eventPokemonTypes[2]}}` — one Pokémon's types
 - Language pin (names, CP summaries and mega boost): `{{eventPokemon:de}}`, `{{eventPokemon[2]:fr}}`, `{{eventPokemonRaidWP:en}}`, `{{eventPokemonEggWP[2]:fr}}`, `{{eventPokemonMegaBoost:en}}`, `{{eventPokemonTypes:fr}}`. A pinned summary uses that language's names and unit. Unscoped `{{eventPokemon}}` uses the meetup language. Any other code falls back to English. A regional code such as `zh-CN` uses `zh`.
 
 These codes each have a Pokémon name list of their own.

@@ -430,16 +430,16 @@ func TestMegaBoost(t *testing.T) {
 	if len(lines) != 2 {
 		t.Fatalf("lines=%q", lines)
 	}
-	if lines[0] != "Bisasam: Pflanze, Gift" || lines[1] != "Relaxo: Normal" {
+	if lines[0] != "Bisasam: 🌿 Pflanze, ☠️ Gift" || lines[1] != "Relaxo: ⚪ Normal" {
 		t.Errorf("lines=%q", lines)
 	}
 	if m["eventPokemonMegaBoost[2]"] != lines[1] {
 		t.Errorf("[2]=%q", m["eventPokemonMegaBoost[2]"])
 	}
 	pins := map[string]string{
-		"eventPokemonMegaBoost[1]:en": "Bulbasaur: Grass, Poison",
-		"eventPokemonMegaBoost[1]:fr": "Bulbizarre: Plante, Poison",
-		"eventPokemonMegaBoost[1]:ja": "フシギダネ: くさ, どく",
+		"eventPokemonMegaBoost[1]:en": "Bulbasaur: 🌿 Grass, ☠️ Poison",
+		"eventPokemonMegaBoost[1]:fr": "Bulbizarre: 🌿 Plante, ☠️ Poison",
+		"eventPokemonMegaBoost[1]:ja": "フシギダネ: 🌿 くさ, ☠️ どく",
 	}
 	for k, want := range pins {
 		if got := m[k]; got != want {
@@ -451,13 +451,13 @@ func TestMegaBoost(t *testing.T) {
 func TestEventPokemonTypes(t *testing.T) {
 	m := ResolveEventPokemon("Raid Hour: Bulbasaur, Oddish, Snorlax", "Raid Hour", "de", eventcategory.All)
 	want := map[string]string{
-		"eventPokemonTypes":       "Pflanze, Gift, Normal", // union, no duplicates
-		"eventPokemonTypes[1]":    "Pflanze, Gift",
-		"eventPokemonTypes[3]":    "Normal",
+		"eventPokemonTypes":       "🌿 Pflanze, ☠️ Gift, ⚪ Normal", // union, no duplicates
+		"eventPokemonTypes[1]":    "🌿 Pflanze, ☠️ Gift",
+		"eventPokemonTypes[3]":    "⚪ Normal",
 		"eventPokemonTypes[4]":    "",
-		"eventPokemonTypes:en":    "Grass, Poison, Normal",
-		"eventPokemonTypes[3]:fr": "Normal",
-		"eventPokemonTypes[1]:ja": "くさ, どく",
+		"eventPokemonTypes:en":    "🌿 Grass, ☠️ Poison, ⚪ Normal",
+		"eventPokemonTypes[3]:fr": "⚪ Normal",
+		"eventPokemonTypes[1]:ja": "🌿 くさ, ☠️ どく",
 	}
 	for k, v := range want {
 		if got := m[k]; got != v {

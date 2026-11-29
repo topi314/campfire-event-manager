@@ -322,8 +322,8 @@ export const BUILTIN_PLACEHOLDERS: BuiltinPlaceholder[] = [
     key: "eventPokemonMegaBoost",
     label: "Mega candy boost",
     description:
-      "One line per Pokémon: its types in the meetup language. Any active Mega (or Primal) of one of these types gives bonus candy for catching it.",
-    example: "Bulbasaur: Grass, Poison",
+      "One line per Pokémon: its types in the meetup language, each with an emoji. Any active Mega (or Primal) of one of these types gives bonus candy for catching it.",
+    example: "Bulbasaur: 🌿 Grass, ☠️ Poison",
     group: "eventPokemon",
   },
   {
@@ -331,7 +331,7 @@ export const BUILTIN_PLACEHOLDERS: BuiltinPlaceholder[] = [
     label: "Event Pokémon types",
     description:
       "Types in the meetup language, without names. [i] gives one Pokémon's types; unindexed lists every event Pokémon's types once.",
-    example: "Grass, Poison",
+    example: "🌿 Grass, ☠️ Poison",
     group: "eventPokemon",
   },
   {

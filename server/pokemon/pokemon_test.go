@@ -552,3 +552,33 @@ func TestUnmatchedNamePinsTypedString(t *testing.T) {
 		t.Fatalf("name=%q", values["eventPokemon"])
 	}
 }
+
+// Armored Mewtwo is its own form: same species id as Mewtwo, different base stats.
+func TestArmoredMewtwoIsOwnForm(t *testing.T) {
+	base := MatchEnglish("Mewtwo")
+	if base == nil || base.Slug != "mewtwo" {
+		t.Fatalf("Mewtwo → %+v", base)
+	}
+	for _, name := range []string{"Armored Mewtwo", "Armoured Mewtwo", "Mewtwo (Armored)", "Rüstungs-Mewtu", "アーマードミュウツー"} {
+		sp := MatchEnglish(name)
+		if sp == nil || sp.Slug != "armored-mewtwo" {
+			t.Fatalf("%q → %+v", name, sp)
+		}
+	}
+	armored := MatchEnglish("Armored Mewtwo")
+	if armored.BaseAttack != 182 || armored.BaseDefense != 278 || armored.BaseStamina != 214 {
+		t.Errorf("stats=%d/%d/%d", armored.BaseAttack, armored.BaseDefense, armored.BaseStamina)
+	}
+	// Level 20 raid catch: 1740–1821 CP, against 2294–2387 for regular Mewtwo.
+	if lo, hi := CP(armored, 20, 10), CP(armored, 20, 15); lo != 1740 || hi != 1821 {
+		t.Errorf("raid CP=%d–%d want 1740–1821", lo, hi)
+	}
+	got := ExtractSpecies("Raid Hour: Armored Mewtwo", "Raid Hour", eventcategory.All)
+	if len(got) != 1 || got[0] != armored {
+		t.Fatalf("extract=%v", got)
+	}
+	m := ResolveEventPokemon("Armoured Mewtwo Raid Day", "Raid Day", "de", eventcategory.All)
+	if m["eventPokemon"] != "Rüstungs-Mewtu" {
+		t.Errorf("eventPokemon=%q", m["eventPokemon"])
+	}
+}

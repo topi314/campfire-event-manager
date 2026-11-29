@@ -99,7 +99,8 @@ export function buildMeetupBodyFromDraft(
     liveEventName: item.liveEventName || undefined,
     category: item.category || undefined,
     timeZone: timeZone || undefined,
-    language: language || undefined,
+    // Posting from the drafts list passes no language: fall back to the draft's own.
+    language: language || item.language || undefined,
     ...(item.placeholderValues && Object.keys(item.placeholderValues).length
       ? { placeholderValues: item.placeholderValues }
       : {}),

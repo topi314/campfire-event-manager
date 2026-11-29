@@ -110,6 +110,85 @@ var EventPokemonBaseKeys = []string{
 	"eventPokemonSuperMegaRaidWP",
 	"eventPokemonShadowRaidWP",
 	"eventPokemonMaxBattleWP",
+	"eventPokemonMegaBoost",
+	"eventPokemonTypes",
+}
+
+// megaBoostKey shows, per event Pokémon, its types: a Mega of any of these types
+// gives bonus catch candy for it.
+const megaBoostKey = "eventPokemonMegaBoost"
+
+// typesKey is the bare type list: [i] per Pokémon, unindexed all types without duplicates.
+const typesKey = "eventPokemonTypes"
+
+// typeNames holds the in-game type names: en, de, fr, es, it, ja, ko, zh, pt.
+var typeNames = func() map[string]map[string]string {
+	langs := []string{"en", "de", "fr", "es", "it", "ja", "ko", "zh", "pt"}
+	rows := map[string][]string{
+		"normal":   {"Normal", "Normal", "Normal", "Normal", "Normale", "ノーマル", "노말", "一般", "Normal"},
+		"fire":     {"Fire", "Feuer", "Feu", "Fuego", "Fuoco", "ほのお", "불꽃", "火", "Fogo"},
+		"water":    {"Water", "Wasser", "Eau", "Agua", "Acqua", "みず", "물", "水", "Água"},
+		"grass":    {"Grass", "Pflanze", "Plante", "Planta", "Erba", "くさ", "풀", "草", "Planta"},
+		"electric": {"Electric", "Elektro", "Électrik", "Eléctrico", "Elettro", "でんき", "전기", "电", "Elétrico"},
+		"ice":      {"Ice", "Eis", "Glace", "Hielo", "Ghiaccio", "こおり", "얼음", "冰", "Gelo"},
+		"fighting": {"Fighting", "Kampf", "Combat", "Lucha", "Lotta", "かくとう", "격투", "格斗", "Lutador"},
+		"poison":   {"Poison", "Gift", "Poison", "Veneno", "Veleno", "どく", "독", "毒", "Venenoso"},
+		"ground":   {"Ground", "Boden", "Sol", "Tierra", "Terra", "じめん", "땅", "地面", "Terrestre"},
+		"flying":   {"Flying", "Flug", "Vol", "Volador", "Volante", "ひこう", "비행", "飞行", "Voador"},
+		"psychic":  {"Psychic", "Psycho", "Psy", "Psíquico", "Psico", "エスパー", "에스퍼", "超能力", "Psíquico"},
+		"bug":      {"Bug", "Käfer", "Insecte", "Bicho", "Coleottero", "むし", "벌레", "虫", "Inseto"},
+		"rock":     {"Rock", "Gestein", "Roche", "Roca", "Roccia", "いわ", "바위", "岩石", "Pedra"},
+		"ghost":    {"Ghost", "Geist", "Spectre", "Fantasma", "Spettro", "ゴースト", "고스트", "幽灵", "Fantasma"},
+		"dragon":   {"Dragon", "Drache", "Dragon", "Dragón", "Drago", "ドラゴン", "드래곤", "龙", "Dragão"},
+		"dark":     {"Dark", "Unlicht", "Ténèbres", "Siniestro", "Buio", "あく", "악", "恶", "Sombrio"},
+		"steel":    {"Steel", "Stahl", "Acier", "Acero", "Acciaio", "はがね", "강철", "钢", "Aço"},
+		"fairy":    {"Fairy", "Fee", "Fée", "Hada", "Folletto", "フェアリー", "페어리", "妖精", "Fada"},
+	}
+	out := make(map[string]map[string]string, len(rows))
+	for typ, names := range rows {
+		m := make(map[string]string, len(langs))
+		for i, l := range langs {
+			m[l] = names[i]
+		}
+		out[typ] = m
+	}
+	return out
+}()
+
+// TypeName returns the in-game name of type typ in lang (zh-CN → zh, else English).
+func TypeName(typ, lang string) string {
+	names, ok := typeNames[strings.ToLower(typ)]
+	if !ok {
+		return typ
+	}
+	lang = strings.ToLower(strings.TrimSpace(lang))
+	if v, ok := names[lang]; ok {
+		return v
+	}
+	if i := strings.IndexByte(lang, '-'); i > 0 {
+		if v, ok := names[lang[:i]]; ok {
+			return v
+		}
+	}
+	return names["en"]
+}
+
+// typeList renders "Dragon, Ground" with type names in lang.
+func typeList(types []string, lang string) string {
+	parts := make([]string, len(types))
+	for i, t := range types {
+		parts[i] = TypeName(t, lang)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// formatMegaBoostLine renders "Name: Dragon, Ground" with type names in lang.
+func formatMegaBoostLine(name string, sp *Species, lang string) string {
+	list := typeList(sp.Types, lang)
+	if name = strings.TrimSpace(name); name != "" {
+		return name + ": " + list
+	}
+	return list
 }
 
 // wpRange describes one formatted CP summary placeholder: the encounter level,
@@ -137,7 +216,7 @@ const weatherBoostLevel = 25
 // eventPokemon names and the WP summary lines.
 func IsLangPinnableBase(base string) bool {
 	base = strings.TrimSpace(base)
-	if strings.EqualFold(base, "eventPokemon") {
+	if strings.EqualFold(base, "eventPokemon") || strings.EqualFold(base, megaBoostKey) || strings.EqualFold(base, typesKey) {
 		return true
 	}
 	for _, r := range wpRanges {
@@ -643,7 +722,36 @@ func buildEventPokemonValues(species []*Species, displayNames []string, language
 			out[r.key+suffix] = strings.Join(lines, "\n")
 		}
 	}
+	// Mega candy boost: one line per Pokémon with its types in lang.
+	putMegaBoost := func(suffix string, lineNames []string, lang string) {
+		lines := make([]string, 0, n)
+		for i := 0; i < n; i++ {
+			if species[i] == nil || len(species[i].Types) == 0 {
+				continue // unknown species: no types
+			}
+			line := formatMegaBoostLine(lineNames[i], species[i], lang)
+			out[fmt.Sprintf("%s[%d]%s", megaBoostKey, i+1, suffix)] = line
+			lines = append(lines, line)
+		}
+		out[megaBoostKey+suffix] = strings.Join(lines, "\n")
+
+		// Bare types: [i] per Pokémon, unindexed the union in first-seen order.
+		var all []string
+		for i := 0; i < n; i++ {
+			if species[i] == nil {
+				continue
+			}
+			out[fmt.Sprintf("%s[%d]%s", typesKey, i+1, suffix)] = typeList(species[i].Types, lang)
+			for _, typ := range species[i].Types {
+				if !slices.Contains(all, typ) {
+					all = append(all, typ)
+				}
+			}
+		}
+		out[typesKey+suffix] = typeList(all, lang)
+	}
 	putWP("", names, cpUnit(language))
+	putMegaBoost("", names, language)
 
 	langs := map[string]struct{}{}
 	addLang := func(code string) {
@@ -678,6 +786,7 @@ func buildEventPokemonValues(species []*Species, displayNames []string, language
 			out[fmt.Sprintf("eventPokemon[%d]:%s", i+1, code)] = pinned[i]
 		}
 		putWP(":"+code, pinned, cpUnit(code))
+		putMegaBoost(":"+code, pinned, code)
 	}
 	out["eventPokemonCeilingResearch"] = join(ceilingResearch)
 	out["eventPokemonCeilingRaid"] = join(ceilingRaid)

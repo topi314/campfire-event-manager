@@ -424,6 +424,68 @@ func TestWeatherIcons(t *testing.T) {
 	}
 }
 
+func TestMegaBoost(t *testing.T) {
+	m := ResolveEventPokemon("Raid Hour: Bulbasaur, Snorlax", "Raid Hour", "de", eventcategory.All)
+	lines := strings.Split(m["eventPokemonMegaBoost"], "\n")
+	if len(lines) != 2 {
+		t.Fatalf("lines=%q", lines)
+	}
+	if lines[0] != "Bisasam: Pflanze, Gift" || lines[1] != "Relaxo: Normal" {
+		t.Errorf("lines=%q", lines)
+	}
+	if m["eventPokemonMegaBoost[2]"] != lines[1] {
+		t.Errorf("[2]=%q", m["eventPokemonMegaBoost[2]"])
+	}
+	pins := map[string]string{
+		"eventPokemonMegaBoost[1]:en": "Bulbasaur: Grass, Poison",
+		"eventPokemonMegaBoost[1]:fr": "Bulbizarre: Plante, Poison",
+		"eventPokemonMegaBoost[1]:ja": "フシギダネ: くさ, どく",
+	}
+	for k, want := range pins {
+		if got := m[k]; got != want {
+			t.Errorf("%s=%q want %q", k, got, want)
+		}
+	}
+}
+
+func TestEventPokemonTypes(t *testing.T) {
+	m := ResolveEventPokemon("Raid Hour: Bulbasaur, Oddish, Snorlax", "Raid Hour", "de", eventcategory.All)
+	want := map[string]string{
+		"eventPokemonTypes":       "Pflanze, Gift, Normal", // union, no duplicates
+		"eventPokemonTypes[1]":    "Pflanze, Gift",
+		"eventPokemonTypes[3]":    "Normal",
+		"eventPokemonTypes[4]":    "",
+		"eventPokemonTypes:en":    "Grass, Poison, Normal",
+		"eventPokemonTypes[3]:fr": "Normal",
+		"eventPokemonTypes[1]:ja": "くさ, どく",
+	}
+	for k, v := range want {
+		if got := m[k]; got != v {
+			t.Errorf("%s=%q want %q", k, got, v)
+		}
+	}
+	if empty := ResolveEventPokemon("GO Fest: Squirtle", "GO Fest", "de", eventcategory.All); empty["eventPokemonTypes"] != "" {
+		t.Errorf("no species: %q", empty["eventPokemonTypes"])
+	}
+}
+
+func TestTypeNamesComplete(t *testing.T) {
+	cat, err := Catalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sp := range cat {
+		for _, typ := range sp.Types {
+			if _, ok := typeNames[typ]; !ok {
+				t.Fatalf("%s has unknown type %q", sp.Slug, typ)
+			}
+		}
+	}
+	if TypeName("dragon", "zh-CN") != "龙" || TypeName("dragon", "xx") != "Dragon" {
+		t.Errorf("fallbacks")
+	}
+}
+
 func TestEveryEntryHasTypes(t *testing.T) {
 	cat, err := Catalog()
 	if err != nil {

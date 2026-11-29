@@ -72,6 +72,8 @@ export const EVENT_POKEMON_BASE_KEYS = [
   "eventPokemonSuperMegaRaidWP",
   "eventPokemonShadowRaidWP",
   "eventPokemonMaxBattleWP",
+  "eventPokemonMegaBoost",
+  "eventPokemonTypes",
 ] as const;
 
 export const BUILTIN_PLACEHOLDERS: BuiltinPlaceholder[] = [
@@ -317,6 +319,22 @@ export const BUILTIN_PLACEHOLDERS: BuiltinPlaceholder[] = [
     group: "eventPokemon",
   },
   {
+    key: "eventPokemonMegaBoost",
+    label: "Mega candy boost",
+    description:
+      "One line per Pokémon: its types in the meetup language. Any active Mega (or Primal) of one of these types gives bonus candy for catching it.",
+    example: "Bulbasaur: Grass, Poison",
+    group: "eventPokemon",
+  },
+  {
+    key: "eventPokemonTypes",
+    label: "Event Pokémon types",
+    description:
+      "Types in the meetup language, without names. [i] gives one Pokémon's types; unindexed lists every event Pokémon's types once.",
+    example: "Grass, Poison",
+    group: "eventPokemon",
+  },
+  {
     key: "eventPokemonEggWP",
     label: "Egg CP summary",
     description: "Egg hatch CP range (10/10/10 to 15/15/15, level 20). No weather boost.",
@@ -374,9 +392,9 @@ function isEventPokemonNameBase(base: string): boolean {
   return normalizePlaceholderKey(base) === "eventpokemon";
 }
 
-/** One-line-per-Pokémon CP summaries (eventPokemonRaidWP, …). */
+/** Language-pinnable derived values: WP summaries, eventPokemonMegaBoost, eventPokemonTypes. */
 const WP_SUMMARY_KEYS = new Set(
-  EVENT_POKEMON_BASE_KEYS.filter((k) => /WP$/.test(k)).map((k) => normalizePlaceholderKey(k)),
+  EVENT_POKEMON_BASE_KEYS.filter((k) => /(WP|MegaBoost|Types)$/.test(k)).map((k) => normalizePlaceholderKey(k)),
 );
 
 /** Bases that accept a :lang pin: event Pokémon names and the WP summaries. */

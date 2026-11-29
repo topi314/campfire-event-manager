@@ -51,6 +51,8 @@ var BuiltinKeys = []string{
 	"eventPokemonSuperMegaRaidWP",
 	"eventPokemonShadowRaidWP",
 	"eventPokemonMaxBattleWP",
+	"eventPokemonMegaBoost",
+	"eventPokemonTypes",
 }
 
 var builtinByNorm = func() map[string]string {

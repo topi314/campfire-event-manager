@@ -1812,9 +1812,24 @@ async function deleteEditedMeetup() {
   }
 }
 
+/** True while the template select is being browsed, so every option shows its live event type. */
+const templateSelectOpen = ref(false);
+
+/** Keys that open the native list. Plain arrows change a closed select's value directly. */
+function onTemplateSelectKeydown(e: KeyboardEvent) {
+  const opens =
+    e.key === " " ||
+    e.key === "F4" ||
+    (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp"));
+  if (opens) templateSelectOpen.value = true;
+}
+
+/** The closed select shows just the template name; the open list adds the live event type. */
 function templateOptionLabel(t: MeetupTemplate) {
   const cat = templateCategory(t);
-  return cat ? `${t.name} (${cat})` : t.name;
+  if (!cat) return t.name;
+  if (!templateSelectOpen.value && t.id === selectedTemplateId.value) return t.name;
+  return `${t.name} (${cat})`;
 }
 </script>
 
@@ -1913,6 +1928,10 @@ function templateOptionLabel(t: MeetupTemplate) {
             id="tpl"
             v-model="selectedTemplateId"
             :disabled="mode === 'edit' && !selectedEventId"
+            @mousedown="templateSelectOpen = true"
+            @keydown="onTemplateSelectKeydown"
+            @change="templateSelectOpen = false"
+            @blur="templateSelectOpen = false"
           >
             <option value="">{{ mode === "edit" ? "Keep current details" : "No template" }}</option>
             <option v-for="t in filteredTemplates" :key="t.id" :value="t.id">

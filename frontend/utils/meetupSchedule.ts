@@ -1,5 +1,5 @@
 import type { LiveEvent } from "~/types";
-import { localDateTimeDiffMs } from "~/utils/datetime";
+import { addMinutesToLocal, localDateTimeDiffMs } from "~/utils/datetime";
 
 export type MeetupSchedule = {
   category: string;
@@ -19,16 +19,32 @@ export type MeetupScheduleRequest = {
   > | null;
 };
 
-/** Server-provided live-event window. Missing bounds skip the check. */
+/** Campfire accepts meetups up to an hour before / after the live event's play hours. */
+export const LIVE_EVENT_WINDOW_SLACK_MINUTES = 60;
+
+/** Live-event window widened by the slack Campfire allows. */
+export function liveEventWindowBounds(
+  windowStart?: string | null,
+  windowEnd?: string | null,
+): { start: string; end: string } | null {
+  if (!windowStart || !windowEnd) return null;
+  return {
+    start: addMinutesToLocal(windowStart, -LIVE_EVENT_WINDOW_SLACK_MINUTES),
+    end: addMinutesToLocal(windowEnd, LIVE_EVENT_WINDOW_SLACK_MINUTES),
+  };
+}
+
+/** Server-provided live-event window (plus slack). Missing bounds skip the check. */
 export function isWithinLiveEventWindow(
   eventTime: string,
   eventEndTime: string,
   windowStart?: string | null,
   windowEnd?: string | null,
 ): boolean {
-  if (!windowStart || !windowEnd) return true;
-  const startOk = localDateTimeDiffMs(windowStart, eventTime);
-  const endOk = localDateTimeDiffMs(eventEndTime, windowEnd);
+  const bounds = liveEventWindowBounds(windowStart, windowEnd);
+  if (!bounds) return true;
+  const startOk = localDateTimeDiffMs(bounds.start, eventTime);
+  const endOk = localDateTimeDiffMs(eventEndTime, bounds.end);
   if (startOk == null || endOk == null) return true;
   return startOk >= 0 && endOk >= 0;
 }

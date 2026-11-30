@@ -37,7 +37,11 @@ import {
 } from "~/utils/placeholders";
 import { DEFAULT_LOCATION_JITTER_METERS, parseCampfireLocation } from "~/utils/location";
 import { buildMeetupBodyFromDraft, parseDraftPayload } from "~/utils/drafts";
-import { fetchMeetupSchedule, isWithinLiveEventWindow } from "~/utils/meetupSchedule";
+import {
+  fetchMeetupSchedule,
+  isWithinLiveEventWindow,
+  liveEventWindowBounds,
+} from "~/utils/meetupSchedule";
 import { isCampfireTokenError } from "~/composables/useSessionToken";
 import { vGrow } from "~/utils/growTextarea";
 import {
@@ -1210,8 +1214,9 @@ const startPastError = computed(() => {
 
 const selectedLiveEventWindowLabel = computed(() => {
   const ev = selectedLiveEvent.value;
-  if (!ev?.windowStart || !ev.windowEnd) return "";
-  return `${formatLocalDateTime(ev.windowStart, timeFormat.value)} - ${formatLocalDateTime(ev.windowEnd, timeFormat.value)}`;
+  const bounds = liveEventWindowBounds(ev?.windowStart, ev?.windowEnd);
+  if (!bounds) return "";
+  return `${formatLocalDateTime(bounds.start, timeFormat.value)} - ${formatLocalDateTime(bounds.end, timeFormat.value)}`;
 });
 
 const liveEventWindowError = computed(() => {

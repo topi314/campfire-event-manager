@@ -28,6 +28,7 @@ var BuiltinKeys = []string{
 	"month",
 	"monthName",
 	"day",
+	"dayShort",
 	"weekday",
 	"startTime",
 	"endTime",
@@ -248,6 +249,7 @@ func ResolveBuiltins(ctx Context) map[string]string {
 		"month":     "",
 		"monthName": "",
 		"day":       "",
+		"dayShort":  "",
 		"weekday":   "",
 		"startTime": "",
 		"endTime":   "",
@@ -265,6 +267,7 @@ func ResolveBuiltins(ctx Context) map[string]string {
 		out["year"] = local.Format("2006")
 		out["month"] = local.Format("01")
 		out["day"] = local.Format("02")
+		out["dayShort"] = local.Format("2")
 		applyCalendarNames(out, local, ctx.Language)
 		out["startTime"] = local.Format("15:04")
 		for _, id := range timeformat.IDs() {

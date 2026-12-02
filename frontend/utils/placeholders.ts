@@ -169,6 +169,13 @@ export const BUILTIN_PLACEHOLDERS: BuiltinPlaceholder[] = [
     group: "core",
   },
   {
+    key: "dayShort",
+    label: "Day (short)",
+    description: "Meetup calendar day of the month without a leading zero (1–31).",
+    example: "7",
+    group: "core",
+  },
+  {
     key: "weekday",
     label: "Weekday",
     description: "Weekday name for the meetup day, in the meetup language.",
@@ -579,12 +586,14 @@ export function resolveBuiltinPlaceholderValues(
     byCanonical.year = String(ctx.date.year);
     byCanonical.month = pad(ctx.date.month);
     byCanonical.day = pad(ctx.date.day);
+    byCanonical.dayShort = String(ctx.date.day);
   } else {
     byCanonical.date = "";
     byCanonical.dateShort = "";
     byCanonical.year = "";
     byCanonical.month = "";
     byCanonical.day = "";
+    byCanonical.dayShort = "";
   }
 
   const out: Record<string, string> = {};

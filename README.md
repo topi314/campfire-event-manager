@@ -176,7 +176,7 @@ or a wrapped file:
 }
 ```
 
-Use `{{key}}` or `{{key[1]}}` in title, description, address, or cover URL. Built-in keys (`club`, `liveEvent`, `category`, `title`, `address`, `lat`, `lng`, `date`, `dateShort`, `year`, `month`, `monthName`, `day`, `weekday`, `startTime`, `endTime`, `timezone`, plus event-Pokémon keys below) fill automatically when the meetup is **posted** to Campfire (and in Preview). Drafts keep the `{{…}}` tokens.
+Use `{{key}}` or `{{key[1]}}` in title, description, address, or cover URL. Built-in keys (`club`, `liveEvent`, `category`, `title`, `address`, `lat`, `lng`, `date`, `dateShort`, `year`, `month`, `monthName`, `day`, `dayShort`, `weekday`, `startTime`, `endTime`, `timezone`, plus event-Pokémon keys below) fill automatically when the meetup is **posted** to Campfire (and in Preview). Drafts keep the `{{…}}` tokens.
 
 `{{monthName}}` is the long month name and `{{weekday}}` is the weekday name, both in the meetup language. `{{monthName:de}}` and `{{weekday:es}}` lock a template language code. An unknown code falls back to the meetup language. For 18 Oct 2026 they are `October` and `Sunday` in English, and `Oktober` and `Sonntag` in German.
 

@@ -58,6 +58,9 @@ func TestResolveBuiltins(t *testing.T) {
 	if vals["year"] != "2026" || vals["month"] != "10" || vals["day"] != "02" {
 		t.Fatalf("year=%q month=%q day=%q", vals["year"], vals["month"], vals["day"])
 	}
+	if vals["dayShort"] != "2" {
+		t.Fatalf("dayShort=%q", vals["dayShort"])
+	}
 	if vals["lat"] != "50.11" || vals["lng"] != "8.68" {
 		t.Fatalf("coords lat=%q lng=%q", vals["lat"], vals["lng"])
 	}

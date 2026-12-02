@@ -436,6 +436,24 @@ func formatCP(cp int) string {
 	return fmt.Sprintf("%d", cp)
 }
 
+// BySlug returns the catalog entry for a slug, or nil.
+func BySlug(slug string) *Species {
+	load()
+	if loadErr != nil {
+		return nil
+	}
+	slug = strings.TrimSpace(strings.ToLower(slug))
+	if slug == "" {
+		return nil
+	}
+	for i := range catalog {
+		if catalog[i].Slug == slug {
+			return &catalog[i]
+		}
+	}
+	return nil
+}
+
 // MatchEnglish looks up a single title segment against the catalog.
 func MatchEnglish(segment string) *Species {
 	load()

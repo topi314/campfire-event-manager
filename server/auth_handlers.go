@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"time"
 
@@ -124,7 +123,13 @@ func (s *Server) loginCallback(w http.ResponseWriter, r *http.Request) {
 	}
 
 	cfg := s.auth.DiscordConfig()
-	if !slices.Contains(cfg.Whitelist, user.ID.String()) {
+	access, err := s.userAccess(ctx, user.ID.String())
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to load user access", slog.Any("error", err))
+		http.Error(w, "Failed to check access", http.StatusInternalServerError)
+		return
+	}
+	if !access.AccessWhitelisted && !s.isConfigAdmin(user.ID.String()) {
 		var member bool
 		for _, guildID := range cfg.GuildIDs {
 			ok, err := s.isDiscordGuildMember(ctx, token.AccessToken, guildID)
@@ -144,7 +149,7 @@ func (s *Server) loginCallback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	admin := slices.Contains(cfg.Admins, user.ID.String())
+	admin := s.isConfigAdmin(user.ID.String())
 	now := time.Now()
 	expiration := now.AddDate(1, 0, 0)
 	sessionID := auth.RandomStr(32)
@@ -233,12 +238,17 @@ func (s *Server) allowedAppRedirect(raw string) bool {
 func (s *Server) apiMe(w http.ResponseWriter, r *http.Request) {
 	session, _ := auth.GetSession(r)
 	syncOn, token := s.campfireTokenFromSession(r.Context(), session.Session)
+	access, err := s.userAccess(r.Context(), session.DiscordUser.ID)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "failed to load user access", slog.Any("error", err))
+	}
 	body := map[string]any{
 		"id":                session.DiscordUser.ID,
 		"username":          session.DiscordUser.Username,
 		"displayName":       session.DiscordUser.DisplayName,
 		"avatarUrl":         session.DiscordUser.AvatarURL,
-		"admin":             session.Session.Admin,
+		"admin":             s.isAdmin(session),
+		"bugHexe":           access.AccessBugHexe,
 		"timeZone":          session.DiscordUser.TimeZone,
 		"language":          session.DiscordUser.Language,
 		"timeFormat":        session.DiscordUser.TimeFormat,

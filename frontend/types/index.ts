@@ -4,6 +4,8 @@ export type DiscordUser = {
   displayName: string;
   avatarUrl: string;
   admin: boolean;
+  /** Gets the Bug Hexe easter egg (managed on the admin page). */
+  bugHexe?: boolean;
   /** Saved IANA timezone. Null until this account has chosen one. */
   timeZone?: string | null;
   /** Saved default language (ISO 639-1). Null until this account has chosen one. */

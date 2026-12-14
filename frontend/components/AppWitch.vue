@@ -8,19 +8,13 @@ const SPARKLE_COUNT = 28;
 const WAND_CURSOR_CLASS = "bug-hexe-wand-cursor";
 
 const { user } = useAuth();
-const { bugHexeUserIds } = useClientConfig();
 const { bugHexeEnabled } = usePreferences();
 
 const show = ref(false);
 const played = useState("bugHexePlayed", () => false);
 let hideTimer: ReturnType<typeof setTimeout> | null = null;
 
-const eligible = computed(
-  () =>
-    !!user.value &&
-    bugHexeEnabled.value &&
-    bugHexeUserIds.value.includes(user.value.id),
-);
+const eligible = computed(() => !!user.value?.bugHexe && bugHexeEnabled.value);
 
 const sparkles = Array.from({ length: SPARKLE_COUNT }, (_, i) => ({
   id: i,

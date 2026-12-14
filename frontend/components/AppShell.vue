@@ -66,6 +66,14 @@ watch(token, async (t, prev) => {
         </nav>
       </div>
       <div class="topbar-actions">
+        <NuxtLink v-if="user?.admin" to="/admin" class="icon-btn" title="Admin" aria-label="Admin">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M12 2 4 5v6c0 5.05 3.41 9.76 8 11 4.59-1.24 8-5.95 8-11V5l-8-3Zm0 2.1 6.5 2.44V11c0 4.1-2.66 8-6.5 9.15C8.16 19 5.5 15.1 5.5 11V6.54L12 4.1Z"
+            />
+          </svg>
+        </NuxtLink>
         <NuxtLink to="/stats" class="icon-btn" title="Stats" aria-label="Stats">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path

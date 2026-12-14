@@ -25,6 +25,9 @@ import (
 
 var devUserNum = regexp.MustCompile(`^[1-9]$`)
 
+// Dev login's admin=1 flag is stored on the session; let it count as admin.
+func init() { trustSessionAdmin = true }
+
 func (s *Server) registerDevRoutes(mux *http.ServeMux) {
 	slog.Warn("dev login enabled: GET /auth/dev-login signs in as a fake user (loopback only)")
 	mux.HandleFunc("GET /auth/dev-login", s.devLogin)

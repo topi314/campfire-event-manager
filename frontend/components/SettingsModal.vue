@@ -44,7 +44,6 @@ const {
 } = usePreferences();
 const { me, isCA, checking, validateToken } = useCampfireSession();
 const { user, logout } = useAuth();
-const { bugHexeUserIds } = useClientConfig();
 const toast = useToast();
 
 const draftToken = ref("");
@@ -55,9 +54,7 @@ const draftBugHexe = ref(true);
 const draftTimeFormat = ref<TimeFormatId>(guessTimeFormat());
 const timeFormats12 = TIME_FORMATS.filter((f) => f.hour12);
 const timeFormats24 = TIME_FORMATS.filter((f) => !f.hour12);
-const showBugHexeSetting = computed(
-  () => !!user.value && bugHexeUserIds.value.includes(user.value.id),
-);
+const showBugHexeSetting = computed(() => !!user.value?.bugHexe);
 const zones = ref<string[]>([]);
 const clubs = ref<Club[]>([]);
 const clubsLoading = ref(false);

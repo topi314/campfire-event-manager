@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -39,6 +40,13 @@ func New(cfg Config) (*Server, error) {
 		httpClient: &http.Client{
 			Timeout: 15 * time.Second,
 		},
+	}
+
+	importCtx, importCancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer importCancel()
+	if err = s.importConfigAccess(importCtx); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("import user access from config: %w", err)
 	}
 
 	handler, err := s.Handler()
@@ -84,6 +92,9 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /logout", s.logout) // alias
 	s.registerDevRoutes(mux)
 	mux.HandleFunc("GET /api/me", s.requireAuth(s.apiMe))
+	mux.HandleFunc("GET /api/admin/access", s.requireAdmin(s.adminListAccess))
+	mux.HandleFunc("PUT /api/admin/access/{userId}", s.requireAdmin(s.adminPutAccess))
+	mux.HandleFunc("DELETE /api/admin/access/{userId}", s.requireAdmin(s.adminDeleteAccess))
 	mux.HandleFunc("GET /api/stats", s.requireAuth(s.apiStats))
 	mux.HandleFunc("PATCH /api/me", s.requireAuth(s.apiUpdateMe))
 	mux.HandleFunc("PUT /api/me/campfire-token", s.requireAuth(s.apiPutCampfireToken))
@@ -153,7 +164,6 @@ func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) clientConfig(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"cartoApiKey":     s.cfg.Basemaps.CartoKey(),
-		"bugHexeUserIds":  s.cfg.DiscordAuth.BugHexe,
 		"eventCategories": eventcategory.ClientCatalog(),
 	})
 }

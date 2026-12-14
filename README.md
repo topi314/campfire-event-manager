@@ -42,7 +42,7 @@ Edit:
 - `[server].app_url` — SPA origin for post-login redirects (use `http://localhost:3000` with Nuxt dev; omit when Go serves the embedded UI)
 - `[discord_auth].client_id` / `client_secret`
 - `[discord_auth].guild_ids` — CA Discord server ID(s)
-- `[discord_auth].whitelist` — optional Discord user IDs that bypass guild check
+- `[discord_auth].admins` — Discord user IDs that can open **`/admin`**, where the whitelist (users who bypass the guild check) and Bug Hexe users are managed. Old `whitelist` / `bug_hexe` lists are imported once into an empty database.
 - `[database]` — Postgres connection (defaults match `compose.yml`)
 - `[basemaps].carto_api_key` — optional CARTO key for watermark-free Voyager tiles (same as campfire-map)
 

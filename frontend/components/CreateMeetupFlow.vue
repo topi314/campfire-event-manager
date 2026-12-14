@@ -39,6 +39,7 @@ import { DEFAULT_LOCATION_JITTER_METERS, parseCampfireLocation } from "~/utils/l
 import { buildMeetupBodyFromDraft, parseDraftPayload } from "~/utils/drafts";
 import {
   fetchMeetupSchedule,
+  isRecentlyEnded,
   isWithinLiveEventWindow,
   liveEventWindowBounds,
 } from "~/utils/meetupSchedule";
@@ -81,6 +82,13 @@ const templates = ref<MeetupTemplate[]>([]);
 const clubs = ref<Club[]>([]);
 const liveEvents = ref<LiveEvent[]>([]);
 const clubEvents = ref<ClubEvent[]>([]);
+/** Edit mode only: meetups that ended within the last hour (still editable). */
+const recentlyEndedEvents = ref<ClubEvent[]>([]);
+/** Meetups the edit picker offers: upcoming/ongoing plus recently ended. */
+const editableEvents = computed(() => {
+  const ids = new Set(clubEvents.value.map((e) => e.id));
+  return [...clubEvents.value, ...recentlyEndedEvents.value.filter((e) => !ids.has(e.id))];
+});
 const error = ref("");
 const success = ref("");
 const creating = ref(false);
@@ -295,6 +303,7 @@ function applyDefaultSelections() {
   } else {
     selectedClubId.value = "";
     clubEvents.value = [];
+    recentlyEndedEvents.value = [];
   }
   if (
     selectedLiveEventId.value &&
@@ -326,8 +335,8 @@ async function applyEditDeepLink() {
   selectedEventId.value = "";
   try {
     await loadClubEvents({ force: true });
-    if (!clubEvents.value.some((e) => e.id === eventId)) {
-      error.value = "That meetup was not found in the club’s upcoming events.";
+    if (!editableEvents.value.some((e) => e.id === eventId)) {
+      error.value = "That meetup was not found in the club’s upcoming or just-ended meetups.";
       meetupPickerHidden.value = false;
       return;
     }
@@ -1133,7 +1142,7 @@ watch(selectedEventId, (id) => {
     clearEditDraft();
     return;
   }
-  const ev = clubEvents.value.find((e) => e.id === id);
+  const ev = editableEvents.value.find((e) => e.id === id);
   if (ev) void loadDraftFromClubEvent(ev);
 });
 
@@ -1302,30 +1311,52 @@ function onPlaceSelected(place: { lat: number; lng: number; label?: string }) {
   if (place.label) draft.address = place.label;
 }
 
+async function loadRecentlyEndedEvents(clubId: string): Promise<ClubEvent[]> {
+  try {
+    const res = await api<{ events: ClubEvent[] }>(
+      `/api/campfire/clubs/${encodeURIComponent(clubId)}/events?first=25&feed=past`,
+      { headers: authHeaders() },
+    );
+    const now = Date.now();
+    return (res.events || []).filter((ev) => isRecentlyEnded(ev, now));
+  } catch (e: any) {
+    console.warn("recently ended club events:", e.message);
+    return [];
+  }
+}
+
 async function loadClubEvents(opts?: { force?: boolean }) {
   const clubId = selectedClubId.value;
+  const withPast = mode.value === "edit";
+  // The edit picker also needs the past feed, so the cache is per mode.
+  const key = `${clubId}:${withPast ? "edit" : "create"}`;
   if (!token.value || !clubId) {
     clubEvents.value = [];
+    recentlyEndedEvents.value = [];
     clubEventsLoadedFor.value = "";
     return;
   }
-  if (!opts?.force && clubEventsLoadedFor.value === clubId && !loadingEvents.value) {
+  if (!opts?.force && clubEventsLoadedFor.value === key && !loadingEvents.value) {
     return;
   }
-  if (clubEventsInflight.value && clubEventsLoadedFor.value === clubId) {
+  if (clubEventsInflight.value && clubEventsLoadedFor.value === key) {
     return clubEventsInflight.value;
   }
 
   loadingEvents.value = true;
-  clubEventsLoadedFor.value = clubId;
+  clubEventsLoadedFor.value = key;
   const run = (async () => {
     try {
-      const res = await api<{ events: ClubEvent[] }>(
-        `/api/campfire/clubs/${encodeURIComponent(clubId)}/events?first=100`,
-        { headers: authHeaders() },
-      );
+      const [res, ended] = await Promise.all([
+        api<{ events: ClubEvent[] }>(
+          `/api/campfire/clubs/${encodeURIComponent(clubId)}/events?first=100`,
+          { headers: authHeaders() },
+        ),
+        withPast ? loadRecentlyEndedEvents(clubId) : Promise.resolve([]),
+      ]);
       if (selectedClubId.value !== clubId) return;
       clubEvents.value = res.events || [];
+      recentlyEndedEvents.value = ended;
     } catch (e: any) {
       if (selectedClubId.value !== clubId) return;
       if (mode.value === "edit") {
@@ -1335,6 +1366,7 @@ async function loadClubEvents(opts?: { force?: boolean }) {
       }
       if (isCampfireTokenError(e)) invalidateToken();
       clubEvents.value = [];
+      recentlyEndedEvents.value = [];
       clubEventsLoadedFor.value = "";
     } finally {
       if (selectedClubId.value === clubId) loadingEvents.value = false;
@@ -1433,7 +1465,8 @@ function clubEventOptionLabel(ev: ClubEvent) {
     local = `${local.slice(0, 10)}T18:00`;
   }
   const when = local ? formatLocalDateTime(local, timeFormat.value) : "";
-  return when && when !== "—" ? `${ev.name} · ${when}` : ev.name;
+  const label = when && when !== "—" ? `${ev.name} · ${when}` : ev.name;
+  return isRecentlyEnded(ev) ? `${label} · ended` : label;
 }
 
 function editLiveEventFields(): Pick<
@@ -1891,12 +1924,12 @@ function templateOptionLabel(t: MeetupTemplate) {
                   ? "Loading meetups…"
                   : !selectedClubId
                     ? "Select a club first…"
-                    : clubEvents.length
+                    : editableEvents.length
                       ? "Select a meetup…"
                       : "No upcoming meetups in this club"
               }}
             </option>
-            <option v-for="ev in clubEvents" :key="ev.id" :value="ev.id">
+            <option v-for="ev in editableEvents" :key="ev.id" :value="ev.id">
               {{ clubEventOptionLabel(ev) }}
             </option>
           </select>

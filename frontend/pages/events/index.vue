@@ -6,6 +6,7 @@ import { isCampfireTokenError } from "~/composables/useSessionToken";
 import { coverImageSrc } from "~/utils/covers";
 import { formatInstant, formatInstantRangeEnd } from "~/utils/datetime";
 import { parseCampfireLocation } from "~/utils/location";
+import { isRecentlyEnded } from "~/utils/meetupSchedule";
 
 const { user, loaded, ensureAuth } = useAuth();
 const { api } = useApi();
@@ -903,7 +904,7 @@ async function onConfirmDelete() {
               <Icon name="share" />
             </button>
             <button
-              v-if="eventTab === 'upcoming'"
+              v-if="eventTab === 'upcoming' || isRecentlyEnded(row.ev)"
               type="button"
               class="icon-btn"
               title="Edit"
@@ -1078,7 +1079,7 @@ async function onConfirmDelete() {
             {{ sharingId === detailEvent.id ? "Copying…" : "Share" }}
           </button>
           <button
-            v-if="eventTab === 'upcoming'"
+            v-if="eventTab === 'upcoming' || isRecentlyEnded(detailEvent)"
             type="button"
             :disabled="busy"
             @click="editEvent(detailEvent)"

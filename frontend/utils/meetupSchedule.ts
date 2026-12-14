@@ -73,3 +73,17 @@ export async function fetchMeetupSchedule(
     }),
   });
 }
+
+/** Meetups stay editable for this long after they end. */
+export const EDIT_AFTER_END_MINUTES = 60;
+
+/** True when the meetup ended, but no longer ago than EDIT_AFTER_END_MINUTES. */
+export function isRecentlyEnded(
+  ev: { eventEndTime?: string | null },
+  now = Date.now(),
+): boolean {
+  if (!ev.eventEndTime) return false;
+  const end = Date.parse(ev.eventEndTime);
+  if (!Number.isFinite(end) || end > now) return false;
+  return now - end <= EDIT_AFTER_END_MINUTES * 60_000;
+}

@@ -21,6 +21,22 @@ type Me struct {
 	Badges      []Badge `json:"badges"`
 }
 
+// CommunityAmbassadorBadgeAlias is the badge alias Campfire gives Pokémon GO Community Ambassadors.
+const CommunityAmbassadorBadgeAlias = "PGO_COMMUNITY_AMBASSADOR"
+
+// IsCommunityAmbassador reports whether the user has the Pokémon GO Community Ambassador badge.
+func (m *Me) IsCommunityAmbassador() bool {
+	if m == nil {
+		return false
+	}
+	for _, b := range m.Badges {
+		if b.Alias == CommunityAmbassadorBadgeAlias {
+			return true
+		}
+	}
+	return false
+}
+
 type meResp struct {
 	Me *Me `json:"me"`
 }

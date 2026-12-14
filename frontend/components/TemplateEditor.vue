@@ -71,6 +71,7 @@ const emit = defineEmits<{
 
 const { api } = useApi();
 const { token, authHeaders } = useSessionToken();
+const { isCA } = useCampfireSession();
 const { preferredLanguage, preferredClubId } = usePreferences();
 const clubs = ref<Club[]>([]);
 /** Club whose Discord channels feed the channel picker (not required for Campfire create). */
@@ -729,7 +730,7 @@ function onSubmit() {
           </div>
         </div>
 
-        <div class="field">
+        <div v-if="isCA" class="field">
           <div class="field-label-row">
             <label class="check">
               <input

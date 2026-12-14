@@ -32,6 +32,24 @@ func (s *Server) resolveCoverAvatar(ctx context.Context, coverURL string) (*camp
 	return s.campfire.FetchImage(ctx, coverURL)
 }
 
+// allowedCAFlag returns the createdByCommunityAmbassador value to send to Campfire.
+// Only Community Ambassadors may set it to true; for anyone else (or when the badge
+// lookup fails) the flag is silently dropped.
+func (s *Server) allowedCAFlag(ctx context.Context, token string, flag *bool) *bool {
+	if flag == nil || !*flag {
+		return flag
+	}
+	me, err := s.campfire.Me(ctx, token)
+	if err != nil {
+		slog.WarnContext(ctx, "dropping CA flag: could not load Campfire user", slog.Any("err", err))
+		return nil
+	}
+	if !me.IsCommunityAmbassador() {
+		return nil
+	}
+	return flag
+}
+
 func (s *Server) campfireMe(w http.ResponseWriter, r *http.Request) {
 	token, ok := s.requireCampfireToken(r)
 	if !ok {
@@ -341,7 +359,7 @@ func (s *Server) campfireCreateMeetup(w http.ResponseWriter, r *http.Request) {
 		AllInvited:                   body.AllInvited,
 		UserIDs:                      userIDs,
 		CampfireLiveEventID:          strings.TrimSpace(body.CampfireLiveEventID),
-		CreatedByCommunityAmbassador: body.CreatedByCommunityAmbassador,
+		CreatedByCommunityAmbassador: s.allowedCAFlag(r.Context(), token, body.CreatedByCommunityAmbassador),
 		DiscordChannelID:             strings.TrimSpace(body.DiscordChannelID),
 		Avatar:                       avatar,
 	}
@@ -485,7 +503,7 @@ func (s *Server) campfireEditMeetup(w http.ResponseWriter, r *http.Request) {
 		CommentsPermissions:          comments,
 		AllInvited:                   body.AllInvited,
 		UserIDs:                      userIDs,
-		CreatedByCommunityAmbassador: body.CreatedByCommunityAmbassador,
+		CreatedByCommunityAmbassador: s.allowedCAFlag(r.Context(), token, body.CreatedByCommunityAmbassador),
 		HasEventPhotoChanged:         body.HasEventPhotoChanged,
 		DiscordChannelID:             strings.TrimSpace(body.DiscordChannelID),
 		Avatar:                       avatar,

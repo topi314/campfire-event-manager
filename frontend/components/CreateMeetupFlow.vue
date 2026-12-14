@@ -70,7 +70,7 @@ const props = defineProps<{
 const { user, loaded, ensureAuth } = useAuth();
 const { api } = useApi();
 const { token, authHeaders, openSettings, invalidateToken } = useSessionToken();
-const { me: campfireMe, validateToken } = useCampfireSession();
+const { me: campfireMe, isCA, validateToken } = useCampfireSession();
 const { timeZone, timeFormat, preferredClubId, preferredLanguage } = usePreferences();
 const toast = useToast();
 
@@ -1468,7 +1468,8 @@ function buildEditBody(): EditMeetupInput {
     commentsPermissions: draft.commentsPermissions || undefined,
     ...editLiveEventFields(),
     allInvited: draft.allInvited,
-    createdByCommunityAmbassador: draft.createdByCommunityAmbassador,
+    // Only CAs may set the flag; the server drops it for anyone else.
+    ...(isCA.value ? { createdByCommunityAmbassador: draft.createdByCommunityAmbassador } : {}),
     ...(resolvedDiscordChannelId()
       ? { discordChannelId: resolvedDiscordChannelId() }
       : {}),
@@ -1718,6 +1719,7 @@ async function createMeetup() {
       ),
       ...(editingDraftId.value != null ? { draftId: editingDraftId.value } : {}),
     };
+    if (!isCA.value) delete body.createdByCommunityAmbassador;
     const event = await api<{ id: string; name: string }>("/api/campfire/meetups", {
       method: "POST",
       headers: authHeaders(),
@@ -2131,7 +2133,7 @@ function templateOptionLabel(t: MeetupTemplate) {
             />
           </div>
 
-          <div class="field">
+          <div v-if="isCA" class="field">
             <label class="check">
               <input v-model="draft.createdByCommunityAmbassador" type="checkbox" />
               Mark as Community Ambassador event

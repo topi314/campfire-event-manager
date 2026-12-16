@@ -1,5 +1,7 @@
 # Campfire Event Manager
 
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/topi3141)
+
 Create Pokémon GO / Campfire meetups from reusable templates. Discord login gates access (Community Ambassadors); your Campfire session JWT is forwarded for GraphQL calls on your behalf.
 
 ## Stack

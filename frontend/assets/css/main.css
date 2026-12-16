@@ -467,6 +467,11 @@ a.icon-btn.router-link-exact-active {
 }
 
 .app-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 12px;
   flex-shrink: 0;
   margin-top: 1rem;
   padding-top: 0.85rem;
@@ -484,6 +489,24 @@ a.icon-btn.router-link-exact-active {
 
 .app-footer a:hover {
   text-decoration: underline;
+}
+
+.app-footer .kofi {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background-color: var(--bg-elevated);
+  color: var(--text);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.app-footer .kofi:hover {
+  filter: brightness(1.15);
+  text-decoration: none;
 }
 
 .login-page {

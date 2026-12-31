@@ -26,6 +26,7 @@ var BuiltinKeys = []string{
 	"dateShort",
 	"year",
 	"month",
+	"monthShort",
 	"monthName",
 	"day",
 	"dayShort",
@@ -235,24 +236,25 @@ func Apply(text string, values map[string]string) string {
 func ResolveBuiltins(ctx Context) map[string]string {
 	loc := loadLocation(ctx.TimeZone)
 	out := map[string]string{
-		"club":      strings.TrimSpace(ctx.ClubName),
-		"liveEvent": strings.TrimSpace(ctx.LiveEventName),
-		"category":  strings.TrimSpace(ctx.Category),
-		"title":     strings.TrimSpace(ctx.Title),
-		"address":   strings.TrimSpace(ctx.Address),
-		"timezone":  strings.TrimSpace(ctx.TimeZone),
-		"lat":       "",
-		"lng":       "",
-		"date":      "",
-		"dateShort": "",
-		"year":      "",
-		"month":     "",
-		"monthName": "",
-		"day":       "",
-		"dayShort":  "",
-		"weekday":   "",
-		"startTime": "",
-		"endTime":   "",
+		"club":       strings.TrimSpace(ctx.ClubName),
+		"liveEvent":  strings.TrimSpace(ctx.LiveEventName),
+		"category":   strings.TrimSpace(ctx.Category),
+		"title":      strings.TrimSpace(ctx.Title),
+		"address":    strings.TrimSpace(ctx.Address),
+		"timezone":   strings.TrimSpace(ctx.TimeZone),
+		"lat":        "",
+		"lng":        "",
+		"date":       "",
+		"dateShort":  "",
+		"year":       "",
+		"month":      "",
+		"monthShort": "",
+		"monthName":  "",
+		"day":        "",
+		"dayShort":   "",
+		"weekday":    "",
+		"startTime":  "",
+		"endTime":    "",
 	}
 	if ctx.Latitude != nil {
 		out["lat"] = formatCoord(*ctx.Latitude)
@@ -266,6 +268,7 @@ func ResolveBuiltins(ctx Context) map[string]string {
 		out["dateShort"] = local.Format("2006-01-02")
 		out["year"] = local.Format("2006")
 		out["month"] = local.Format("01")
+		out["monthShort"] = local.Format("1")
 		out["day"] = local.Format("02")
 		out["dayShort"] = local.Format("2")
 		applyCalendarNames(out, local, ctx.Language)
